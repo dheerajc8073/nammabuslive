@@ -27,7 +27,8 @@ const BUSDELTA = (() => {
     const stats = { full: 0, deltas: 0, bytes: 0 };
     function adopt(j) {
       list = Array.isArray(j.buses) && j.cols ? 'buses' : 'v';
-      const i = list === 'buses' ? j.cols.indexOf('id') : 0;
+      const idx = list === 'buses' ? j.cols.indexOf('id') : 0;
+      const i = idx >= 0 ? idx : 0;
       idOf = r => String(r[i]);
       rows = new Map((j[list] || []).map(r => [idOf(r), r]));
       snap = j; fullAt = Date.now();
@@ -40,7 +41,7 @@ const BUSDELTA = (() => {
     function apply(d) {
       for (const k of d.rm || []) rows.delete(String(k));
       for (const r of d.up || []) rows.set(idOf(r), r);
-      snap = { ...(d.meta || {}), t: d.t, [list]: [...rows.values()] };
+      snap = { ...(snap && snap.cols ? { cols: snap.cols } : {}), ...(d.meta || {}), t: d.t, [list]: [...rows.values()] };
       stats.deltas++;
     }
     async function step() {
