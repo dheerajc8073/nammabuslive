@@ -503,10 +503,26 @@ const BUS3D_LIB = (() => {
     loadModel(modelId, boardData) {
       if (this.currentModel) {
         this.scene.remove(this.currentModel);
+        this.disposeObject(this.currentModel);
       }
       const spec = MODEL_SPECS[modelId] || MODEL_SPECS['unclassified-generic'];
       this.currentModel = buildBusModel(spec, boardData);
       this.scene.add(this.currentModel);
+    }
+
+    disposeObject(obj) {
+      if (!obj || typeof obj.traverse !== 'function') return;
+      obj.traverse((child) => {
+        if (child.geometry && typeof child.geometry.dispose === 'function') {
+          child.geometry.dispose();
+        }
+        const mats = Array.isArray(child.material) ? child.material : [child.material];
+        for (const m of mats) {
+          if (!m) continue;
+          if (m.map && typeof m.map.dispose === 'function') m.map.dispose();
+          if (typeof m.dispose === 'function') m.dispose();
+        }
+      });
     }
 
     addUIControls() {
@@ -585,18 +601,20 @@ const BUS3D_LIB = (() => {
         this.prevMouse = { x: e.clientX, y: e.clientY };
       });
 
-      window.addEventListener('mousemove', (e) => {
+      this._onMouseMove = (e) => {
         if (!this.isDragging) return;
         const dx = e.clientX - this.prevMouse.x;
         const dy = e.clientY - this.prevMouse.y;
         this.targetRotation.y += dx * 0.01;
         this.targetRotation.x = Math.max(-0.15, Math.min(1.1, this.targetRotation.x + dy * 0.008));
         this.prevMouse = { x: e.clientX, y: e.clientY };
-      });
-
-      window.addEventListener('mouseup', () => {
+      };
+      this._onMouseUp = () => {
         this.isDragging = false;
-      });
+      };
+
+      window.addEventListener('mousemove', this._onMouseMove);
+      window.addEventListener('mouseup', this._onMouseUp);
 
       // Touch drag
       dom.addEventListener('touchstart', (e) => {
@@ -668,6 +686,9 @@ const BUS3D_LIB = (() => {
       this.disposed = true;
       if (this.animId) cancelAnimationFrame(this.animId);
       if (this.resizeObs) this.resizeObs.disconnect();
+      if (this._onMouseMove) window.removeEventListener('mousemove', this._onMouseMove);
+      if (this._onMouseUp) window.removeEventListener('mouseup', this._onMouseUp);
+      this.disposeObject(this.scene);
       if (this.renderer) {
         this.renderer.dispose();
         if (this.renderer.domElement && this.renderer.domElement.parentNode) {
