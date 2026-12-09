@@ -27,7 +27,12 @@
 'use strict';
 const BUSCABLES = (() => {
   const K = 111320;
-  const len = c => { let s = 0; for (let i = 1; i < c.length; i++) s += Math.hypot((c[i][0] - c[i - 1][0]) * K * Math.cos(c[i][1] * Math.PI / 180), (c[i][1] - c[i - 1][1]) * K); return s; };
+  const len = c => {
+    if (!Array.isArray(c) || c.length < 2) return 0;
+    let s = 0;
+    for (let i = 1; i < c.length; i++) s += Math.hypot((c[i][0] - c[i - 1][0]) * K * Math.cos(c[i][1] * Math.PI / 180), (c[i][1] - c[i - 1][1]) * K);
+    return s;
+  };
   const MAXLANES = 16;
 
   function create(map, opts = {}) {
@@ -55,9 +60,12 @@ const BUSCABLES = (() => {
       paint: { 'text-color': ['get', 'color'], 'text-halo-color': '#fff', 'text-halo-width': 1.6 } }, opts.before);
 
     function build(routes, segCoords) {
+      if (!Array.isArray(routes) || typeof segCoords !== 'function') return;
+      SEG.clear(); ORDER.clear(); R.clear(); covered.clear();
+      GRID = null; G = null; last = '';
       routes.slice().sort((p, q) => String(p.num).localeCompare(String(q.num), undefined, { numeric: true }))
         .forEach((r, i) => { ORDER.set(r.id, i); R.set(r.id, r); });
-      for (const r of routes) for (const w of r.works) for (let i = 0; i + 1 < w.stops.length; i++) {
+      for (const r of routes) for (const w of r.works || []) for (let i = 0; i + 1 < (w.stops || []).length; i++) {
         const x = w.stops[i], y = w.stops[i + 1]; if (x === y) continue;
         const a = x < y ? x : y, b = x < y ? y : x, k = a + '|' + b;
         let s = SEG.get(k);
@@ -208,6 +216,7 @@ const BUSCABLES = (() => {
     }
     const part = (P, from, to) => {                    // the segment's line between two along-distances
       const c = P.c, cum = P.cum, out = [], lo = Math.min(from, to), hi = Math.max(from, to);
+      if (cum.length < 2) return c.slice();
       const at = d => { let i = 1; while (i < cum.length - 1 && cum[i] < d) i++; const u = (d - cum[i - 1]) / ((cum[i] - cum[i - 1]) || 1);
         return [c[i - 1][0] + (c[i][0] - c[i - 1][0]) * u, c[i - 1][1] + (c[i][1] - c[i - 1][1]) * u]; };
       out.push(at(lo)); for (let i = 0; i < c.length; i++) if (cum[i] > lo && cum[i] < hi) out.push(c[i]); out.push(at(hi));
@@ -221,7 +230,7 @@ const BUSCABLES = (() => {
       const A = nearest(p, 150), B = nearest(q, 150);
       if (!A || !B) return null;
       const straight = Math.hypot((q[0] - p[0]) * K_ * Math.cos(p[1] * Math.PI / 180), (q[1] - p[1]) * K_);
-      if (A.P === B.P) return [p, ...part(A.P, A.d, B.d), q];                      // the same road
+      if (A.P === B.P) return A.d === B.d ? [p, q] : [p, ...part(A.P, A.d, B.d), q];  // the same road
       const Gr = graph(), [a1, a2] = A.P.key.split('|'), [b1, b2] = B.P.key.split('|');
       const LA = A.P.cum[A.P.cum.length - 1], LB = B.P.cum[B.P.cum.length - 1];
       const dist = new Map(), prev = new Map(), H = heap(), limit = straight * 4 + 3000;
