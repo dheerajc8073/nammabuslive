@@ -4,7 +4,8 @@
 
 # Private Backend Implementation & Business Logic (Protected / Deployed Privately)
 backend/
-tests/
+tests/*
+!tests/*.test.mjs
 scripts/
 Dockerfile
 Dockerfile.otp
