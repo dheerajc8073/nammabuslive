@@ -26,21 +26,24 @@ const BUSDELTA = (() => {
     let snap = null, list = null, idOf = null, rows = null, fullAt = 0, busy = null;
     const stats = { full: 0, deltas: 0, bytes: 0 };
     function adopt(j) {
-      list = Array.isArray(j.buses) && j.cols ? 'buses' : 'v';
+      if (!j || typeof j !== 'object') throw new Error('invalid snapshot');
+      list = Array.isArray(j.buses) && Array.isArray(j.cols) ? 'buses' : 'v';
       const idx = list === 'buses' ? j.cols.indexOf('id') : 0;
       const i = idx >= 0 ? idx : 0;
       idOf = r => String(r[i]);
-      rows = new Map((j[list] || []).map(r => [idOf(r), r]));
+      const items = Array.isArray(j[list]) ? j[list] : [];
+      rows = new Map(items.filter(r => r != null).map(r => [idOf(r), r]));
       snap = j; fullAt = Date.now();
     }
     async function full() {
-      const j = await getJSON(`${url}?t=${Date.now()}`);
+      const sep = url.includes('?') ? '&' : '?';
+      const j = await getJSON(`${url}${sep}t=${Date.now()}`);
       adopt(j); stats.full++;
       return snap;
     }
     function apply(d) {
-      for (const k of d.rm || []) rows.delete(String(k));
-      for (const r of d.up || []) rows.set(idOf(r), r);
+      for (const k of Array.isArray(d.rm) ? d.rm : []) rows.delete(String(k));
+      for (const r of Array.isArray(d.up) ? d.up : []) if (r != null) rows.set(idOf(r), r);
       snap = { ...(snap && snap.cols ? { cols: snap.cols } : {}), ...(d.meta || {}), t: d.t, [list]: [...rows.values()] };
       stats.deltas++;
     }
