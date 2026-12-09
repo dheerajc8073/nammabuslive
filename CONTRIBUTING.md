@@ -15,6 +15,7 @@ Thank you for your interest in improving public transportation intelligence for 
 ## 2. Local Development Workflow
 
 ### Prerequisites
+* Node.js 20+ (for running the frontend unit test suite)
 * Python 3.11+
 * Docker & Docker Compose (or local PostgreSQL 16 with PostGIS 3.4+ and Redis 7)
 * Java 21 JRE (if running OpenTripPlanner 2 locally)
@@ -22,8 +23,8 @@ Thank you for your interest in improving public transportation intelligence for 
 ### Step-by-Step Setup
 1. **Fork & Clone:**
    ```bash
-   git clone https://github.com/<your-username>/namma-bus-live.git
-   cd namma-bus-live
+   git clone https://github.com/<your-username>/nammabuslive.git
+   cd nammabuslive
    ```
 
 2. **Python Virtual Environment:**
@@ -41,6 +42,12 @@ Thank you for your interest in improving public transportation intelligence for 
 
 4. **Run Automated Tests:**
    ```bash
+   # Frontend JavaScript unit tests (Node 20+)
+   npm test
+   # Or directly:
+   node --test tests/*.test.mjs
+
+   # Backend tests (when running the full private backend stack)
    python -m pytest tests/ -v
    ```
 
@@ -56,5 +63,5 @@ Thank you for your interest in improving public transportation intelligence for 
 
 1. Create a feature branch: `git checkout -b feature/your-feature-name`.
 2. Commit your changes with clear, descriptive commit messages.
-3. Ensure all tests pass: `pytest tests/`.
+3. Ensure all tests pass: `npm test` (and `pytest tests/` if modifying backend modules).
 4. Submit a Pull Request targeting the `main` branch with detailed notes on your changes.
