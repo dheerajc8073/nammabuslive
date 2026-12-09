@@ -74,7 +74,7 @@
   const FLAG = { regular: '', bigcircle: 'B', vajra: 'Va', kia: 'Ka', feeder: 'F', express: 'X', chakra: 'C', shuttle: 'S', ksrtc: 'Ra', special: 'Z', depot: 'D' };
 
   /* ── geometry: one polyline per pair of hubs (shared by every route that uses the pair, so corridors coincide) ── */
-  const PAIR = new Map(), STOP = new Map(), STOPS = [];
+  const PAIR = new Map(), STOP = new Map(), STOP_BY_ID = new Map(), STOPS = [];
   let sid = 0;
   const pairKey = (a, b) => (a < b ? a + '>' + b : b + '>' + a);
   function pair(a, b) {                                        // oriented a -> b: { pts: [[lat, lon]], cum, len, mids: [{id, f}] }
@@ -108,12 +108,11 @@
     return { ll: [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f], brg: (Math.atan2(dx, dy) / RAD + 360) % 360 };
   }
   function stopOf(key, name, ll) {
-    if (!STOP.has(key)) { const s = { id: 'S' + String(++sid).padStart(4, '0'), name, lat: ll[0], lon: ll[1], sns: new Set() }; STOP.set(key, s); STOPS.push(s); }
+    if (!STOP.has(key)) { const s = { id: 'S' + String(++sid).padStart(4, '0'), name, lat: ll[0], lon: ll[1], sns: new Set() }; STOP.set(key, s); STOP_BY_ID.set(s.id, s); STOPS.push(s); }
     return STOP.get(key);
   }
   function working(sn, hubs, code) {                           // one direction of a service
     const pts = [], cum = [0], stops = []; let base = 0;
-    const add = (ll, d) => { if (pts.length) { if (d - base < 0.5 && pts.length && Math.abs(ll[0] - pts[pts.length - 1][0]) < 1e-9) return; } pts.push(ll); };
     stops.push({ ...stopOf('H' + hubs[0], nm(hubs[0]), HUB[hubs[0]]), d: 0 });
     pts.push(HUB[hubs[0]]);
     for (let i = 0; i + 1 < hubs.length; i++) {
@@ -123,7 +122,6 @@
       base += g.len;
       stops.push({ ...stopOf('H' + hubs[i + 1], nm(hubs[i + 1]), HUB[hubs[i + 1]]), d: base });
     }
-    stops.forEach(s => STOP.get(s.id) || 0);
     return { code, sn, hubs, pts, cum, L: base, stops };
   }
 
@@ -134,12 +132,12 @@
     A.fam = B.fam = fam; BYSN[sn] = { sn, fam, A, B, i };
     for (const w of [A, B]) {
       WORK.push(w);
-      w.stops.forEach(s => STOPS.find(x => x.id === s.id).sns.add(sn));
+      w.stops.forEach(s => STOP_BY_ID.get(s.id).sns.add(sn));
       RS[w.code] = { d: [{ o: nm(w.hubs[0]), e: nm(w.hubs[w.hubs.length - 1]), s: w.stops.map(s => [s.id, s.name, +s.lat.toFixed(6), +s.lon.toFixed(6)]) }] };
       const trips = 24 + Math.floor(hash(w.code) * 60), first = 5 + Math.floor(hash(w.code + 'f') * 2), last = 21 + Math.floor(hash(w.code + 'l') * 3);
       const hours = Array.from({ length: 24 }, (_, h) => h < first || h > last ? 0 : Math.max(1, Math.round(trips / (last - first + 1) * (h >= 8 && h <= 10 || h >= 17 && h <= 19 ? 1.7 : 0.8))));
       const ac = fam === 'vajra' || fam === 'kia' || fam === 'ksrtc';
-      TIM[w.code] = { first: `0${first}:${hash(w.code) < .5 ? '00' : '30'}`, last: `${last}:${hash(w.code) < .5 ? '15' : '45'}`, freq: `every ${Math.round(900 / trips * 4) } min`,
+      TIM[w.code] = { first: `${String(first).padStart(2, '0')}:${hash(w.code) < .5 ? '00' : '30'}`, last: `${String(last).padStart(2, '0')}:${hash(w.code) < .5 ? '15' : '45'}`, freq: `every ${Math.round(900 / trips * 4) } min`,
         trips: hours.reduce((a, b) => a + b, 0), hours, tiers: ac ? { AC: trips } : { ORDINARY: trips }, src: 'generated demo timetable, not BMTC\u2019s' };
       // stop-to-stop road segments (both directions get a key)
       for (let k = 0; k + 1 < w.stops.length; k++) {
@@ -217,8 +215,9 @@
   };
   const orig = window.fetch.bind(window);
   window.fetch = (input, init) => {
-    if (typeof input !== 'string' || /^([a-z]+:)?\/\//i.test(input)) return orig(input, init);
-    const path = input.split('?')[0].replace(/^\.?\//, '');
+    const rawUrl = typeof input === 'string' ? input : (input && typeof input.url === 'string' ? input.url : '');
+    if (!rawUrl || /^([a-z]+:)?\/\//i.test(rawUrl)) return orig(input, init);
+    const path = rawUrl.split('?')[0].replace(/^\.?\//, '');
     if (table[path]) return Promise.resolve(J(table[path]()));
     const m = /^live\/delta\/(\d+)\.json$/.exec(path);
     if (m) { const t = +m[1], now = feedT(); return Promise.resolve(t >= now || now - t > 120 ? NF() : J(delta(t))); }
