@@ -298,11 +298,15 @@ const BUSMAP = (() => {
     const g = 2 * Math.PI / 365 * (doy - 1), rd = Math.PI / 180;
     const eq = 229.18 * (0.000075 + 0.001868 * Math.cos(g) - 0.032077 * Math.sin(g) - 0.014615 * Math.cos(2 * g) - 0.040849 * Math.sin(2 * g));
     const dec = 0.006918 - 0.399912 * Math.cos(g) + 0.070257 * Math.sin(g) - 0.006758 * Math.cos(2 * g) + 0.000907 * Math.sin(2 * g) - 0.002697 * Math.cos(3 * g) + 0.00148 * Math.sin(3 * g);
-    const ha = Math.acos(Math.cos(90.833 * rd) / (Math.cos(lat * rd) * Math.cos(dec)) - Math.tan(lat * rd) * Math.tan(dec)) / rd;
+    const cosHa = Math.max(-1, Math.min(1, Math.cos(90.833 * rd) / (Math.cos(lat * rd) * Math.cos(dec)) - Math.tan(lat * rd) * Math.tan(dec)));
+    const ha = Math.acos(cosHa) / rd;
     const t = m => ((m + tz * 60) % 1440 + 1440) % 1440 / 60;
     return [t(720 - 4 * (lon + ha) - eq), t(720 - 4 * (lon - ha) - eq)];
   }
-  const hhmm = x => `${String(Math.floor(x)).padStart(2, '0')}:${String(Math.round(x % 1 * 60) % 60).padStart(2, '0')}`;
+  const hhmm = x => {
+    const tot = ((Math.round(x * 60) % 1440) + 1440) % 1440;
+    return `${String(Math.floor(tot / 60)).padStart(2, '0')}:${String(tot % 60).padStart(2, '0')}`;
+  };
   const SUN_ICON = '<path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/><circle cx="12" cy="12" r="4"/>';
   const MOON_ICON = '<path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/>';
 
@@ -389,5 +393,5 @@ const BUSMAP = (() => {
   // device pixels drawn per screen point: every one is GPU work. 1.25 on a basic phone, 1.75 on the rest, up to 2.5 where it can
   const pixelRatio = () => Math.min(window.devicePixelRatio || 1, TIER === 'low' ? 1.25 : TIER === 'mid' ? 1.75 : 2.5);
 
-  return { BUS_SIZE, quietAttribution, busScale, lerp, hashColor, pinEl, fitPad, warm, dark, chrome, railHTML, dayShape, sunHours, hoursClock, json, TIER, pixelRatio };
+  return { BUS_SIZE, quietAttribution, busScale, lerp, hashColor, pinEl, fitPad, warm, dark, chrome, railHTML, dayShape, sunHours, hhmm, hoursClock, json, TIER, pixelRatio };
 })();
