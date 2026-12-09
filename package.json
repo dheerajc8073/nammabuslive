@@ -1,0 +1,11 @@
+{
+  "name": "nammabuslive",
+  "private": true,
+  "description": "Namma Bus Live — Bengaluru Public Transit Intelligence Platform frontend",
+  "scripts": {
+    "test": "node --test tests/*.test.mjs"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}
