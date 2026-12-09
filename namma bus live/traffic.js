@@ -59,25 +59,50 @@
   document.body.appendChild(card);
   const hh = h => `${String(h).padStart(2, '0')}:00`;
 
-  function paintCard() {
-    if (!on) { card.classList.remove('show'); return; }
-    card.classList.add('show');
-    const segs = SPD ? Object.values(SPD.s) : [];
-    const nNow = segs.filter(r => r[0] >= 0).length, nH = segs.filter(r => r[2 + hour] >= 0).length;
-    const age = SPD ? Math.round((Date.now() / 1000 - SPD.t) / 60) : null;
-    const cityNow = SPD && SPD.city.now, cityH = SPD && SPD.city.h[hour];
+  function ensureCard() {
+    if (card.dataset.ready === '1') return;
+    card.dataset.ready = '1';
     card.innerHTML = `<h3>${GAUGE}Bus speeds, observed</h3>`
-      + `<div class="sub">From the GPS of BMTC's live fleet${SPD ? ` · updated ${age <= 1 ? 'just now' : age + ' min ago'}` : ''}</div>`
-      + `<div class="seg"><button data-m="now" class="${mode === 'now' ? 'on' : ''}">Last hour</button><button data-m="typ" class="${mode === 'typ' ? 'on' : ''}">Typical</button></div>`
-      + `<div class="hr ${mode === 'typ' ? 'show' : ''}"><input type="range" min="0" max="23" value="${hour}" aria-label="Hour of day"><b>${hh(hour)}</b></div>`
+      + `<div class="sub">From the GPS of BMTC's live fleet<span id="tr-updated"></span></div>`
+      + `<div class="seg"><button type="button" data-m="now">Last hour</button><button type="button" data-m="typ">Typical</button></div>`
+      + `<div class="hr" id="tr-hr-row"><input type="range" min="0" max="23" value="${hour}" aria-label="Hour of day"><b id="tr-hour-lbl">${hh(hour)}</b></div>`
       + `<div class="ramp">${RAMP.map(([, c]) => `<i style="background:${c}"></i>`).join('')}</div>`
       + `<div class="rl"><span>&lt;8</span><span>12</span><span>16</span><span>22</span><span>km/h</span></div>`
-      + `<div class="city"><span>${mode === 'now' ? 'City median, last hour' : `City median at ${hh(hour)}`}</span>`
-      + `<b>${(mode === 'now' ? cityNow : cityH) != null ? (mode === 'now' ? cityNow : cityH) + ' km/h' : '—'}</b></div>`
-      + `<div class="sub" style="margin-top:5px">${mode === 'now' ? nNow : nH} road segments with buses${SPD ? '' : ' · loading…'}</div>`;
+      + `<div class="city"><span id="tr-city-lbl"></span><b id="tr-city-val">—</b></div>`
+      + `<div class="sub" id="tr-seg-count" style="margin-top:5px"></div>`;
     card.querySelectorAll('[data-m]').forEach(b => b.addEventListener('click', () => { mode = b.dataset.m; draw(); }));
     const r = card.querySelector('input');
-    r.addEventListener('input', () => { hour = +r.value; draw(); });
+    if (r) r.addEventListener('input', () => { hour = +r.value; draw(); });
+  }
+
+  function paintCard() {
+    if (!on) { card.classList.remove('show'); return; }
+    ensureCard();
+    card.classList.add('show');
+    const segs = SPD && SPD.s ? Object.values(SPD.s) : [];
+    const nNow = segs.filter(r => r[0] >= 0).length, nH = segs.filter(r => r[2 + hour] >= 0).length;
+    const age = SPD && typeof SPD.t === 'number' && Number.isFinite(SPD.t)
+      ? Math.max(0, Math.round((Date.now() / 1000 - SPD.t) / 60))
+      : null;
+    const cityNow = SPD && SPD.city ? SPD.city.now : null;
+    const cityH = SPD && SPD.city && Array.isArray(SPD.city.h) ? SPD.city.h[hour] : null;
+    const citySpeed = mode === 'now' ? cityNow : cityH;
+
+    const updatedEl = card.querySelector('#tr-updated');
+    if (updatedEl) updatedEl.textContent = age != null ? ` · updated ${age <= 1 ? 'just now' : age + ' min ago'}` : '';
+    card.querySelectorAll('[data-m]').forEach(b => b.classList.toggle('on', b.dataset.m === mode));
+    const hrRow = card.querySelector('#tr-hr-row');
+    if (hrRow) hrRow.classList.toggle('show', mode === 'typ');
+    const hrInput = card.querySelector('input');
+    if (hrInput && +hrInput.value !== hour) hrInput.value = String(hour);
+    const hrLbl = card.querySelector('#tr-hour-lbl');
+    if (hrLbl) hrLbl.textContent = hh(hour);
+    const cityLbl = card.querySelector('#tr-city-lbl');
+    if (cityLbl) cityLbl.textContent = mode === 'now' ? 'City median, last hour' : `City median at ${hh(hour)}`;
+    const cityVal = card.querySelector('#tr-city-val');
+    if (cityVal) cityVal.textContent = citySpeed != null ? `${citySpeed} km/h` : '—';
+    const segCount = card.querySelector('#tr-seg-count');
+    if (segCount) segCount.textContent = `${mode === 'now' ? nNow : nH} road segments with buses${SPD ? '' : ' · loading…'}`;
   }
 
   function colourExpr() {
@@ -132,7 +157,7 @@
     ['traffic', 'traffic-case'].forEach(id => map.setLayoutProperty(id, 'visibility', 'visible'));
     map.setPaintProperty('routes', 'line-opacity', 0.22);
     paintCard();
-    const g = GEO ? Promise.resolve() : fetch(`data/seg_geo.json?v=${DATA_V}`).then(r => r.json()).then(j => { GEO = j; });
+    const g = GEO ? Promise.resolve() : fetch(`data/seg_geo.json?v=${DATA_V}`).then(r => r.ok ? r.json() : null).then(j => { if (j && Array.isArray(j.features)) GEO = j; }).catch(() => {});
     Promise.all([g, loadSpeeds()]).then(draw);
     clearInterval(refreshT); refreshT = setInterval(loadSpeeds, 5 * 60000);
   }
