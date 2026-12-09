@@ -19,6 +19,8 @@ const parseRoutes = v => (Array.isArray(v) ? v
 /* route colours, the map pin and the padding that keeps a traced route clear of
    the cards are shared by every bus map: ../assets/busmap/busmap.js */
 const { fitPad, hashColor, pinEl } = BUSMAP;
+const escHtml = BUSMAP.escHtml || (s => String(s ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch])));
+const safeHref = u => /^https?:\/\//i.test(String(u || '').trim()) ? escHtml(String(u).trim()) : '';
 /* BMTC's service families, read from the route number (BMTC's own naming). The first match wins. */
 const BMTC_FAM = (() => {
   const F = [
@@ -362,11 +364,12 @@ function closeCard() { $('card').classList.remove('open'); document.body.classLi
 $('card-close').addEventListener('click', closeCard);
 function tagHTML(name, cat) {
   // "21G (2)" -> base + a lighter suffix, so the variant reads as secondary
-  const m = /^(.*?)\s*\((\d+)\)$/.exec(String(name || ''));
-  const label = m ? `${m[1]}<span class="vsuffix">(${m[2]})</span>` : name;
+  const rawName = String(name || '');
+  const m = /^(.*?)\s*\((\d+)\)$/.exec(rawName);
+  const label = m ? `${escHtml(m[1])}<span class="vsuffix">(${escHtml(m[2])})</span>` : escHtml(rawName);
   // the tag carries its BMTC family's colour (Vayu Vajra teal, metro feeder purple, ...)
   const fm = BMTC_FAM.of(name);
-  return `<span class="service-tag" style="background:${fm[3]}" title="${String(name || '').replace(/"/g, '&quot;')} · ${fm[1]}">${label}</span>`;
+  return `<span class="service-tag" style="background:${escHtml(fm[3])}" title="${escHtml(rawName)} · ${escHtml(fm[1])}">${label}</span>`;
 }
 
 function clearSelection() {
@@ -401,12 +404,12 @@ function selectRoute(name, workCode) {
   }
 
   $('card-title').innerHTML = `${tagHTML(name, e.category)}<span class="ttl">`
-    + `<span>${e.source || '?'}</span>`
-    + `<span><i class="ar">\u2192</i>${e.dest || '?'}</span></span>`;
+    + `<span>${escHtml(e.source || '?')}</span>`
+    + `<span><i class="ar">\u2192</i>${escHtml(e.dest || '?')}</span></span>`;
   const nw = (e.works || []).length;
   const shown = e.nstops || stops.length;
   const fm = BMTC_FAM.of(name);
-  $('card-sub').innerHTML = `<b style="color:${fm[3]}">${fm[1]}</b>${fm[0] === 'regular' ? '' : ` (${fm[2]})`} &middot; ${shown} stops`
+  $('card-sub').innerHTML = `<b style="color:${escHtml(fm[3])}">${escHtml(fm[1])}</b>${fm[0] === 'regular' ? '' : ` (${escHtml(fm[2])})`} &middot; ${shown} stops`
     + (nw > 1 ? ` &middot; ${nw} workings` : '') + (e.trips ? ` &middot; ${e.trips} trips/day` : '');
   const nt = NOTES[name];
   
@@ -417,13 +420,14 @@ function selectRoute(name, workCode) {
     const curIdx = works.findIndex(w => w.properties.code === e.code);
     const w0 = works[0].properties, w1 = works[1].properties;
     dirTabsHTML = `<div class="dir-tabs">`
-      + `<button class="dir-tab${curIdx <= 0 ? ' active' : ''}" data-dw="${w0.code}">GOING &bull; ${w0.destinatio || w0.dest || 'Terminus'}</button>`
-      + `<button class="dir-tab${curIdx === 1 ? ' active' : ''}" data-dw="${w1.code}">COMING BACK &bull; ${w1.destinatio || w1.dest || 'Origin'}</button>`
+      + `<button class="dir-tab${curIdx <= 0 ? ' active' : ''}" data-dw="${escHtml(w0.code)}">GOING &bull; ${escHtml(w0.destinatio || w0.dest || 'Terminus')}</button>`
+      + `<button class="dir-tab${curIdx === 1 ? ' active' : ''}" data-dw="${escHtml(w1.code)}">COMING BACK &bull; ${escHtml(w1.destinatio || w1.dest || 'Origin')}</button>`
       + `</div>`;
   }
 
+  const ntSrc = nt && nt.src ? safeHref(nt.src) : '';
   $('card-body').innerHTML =
-    (nt && nt.note ? `<div class="srcnote">${nt.note}${nt.src ? ` <a href="${nt.src}" target="_blank" rel="noopener">Source</a>` : ''}</div>` : '') +
+    (nt && nt.note ? `<div class="srcnote">${escHtml(nt.note)}${ntSrc ? ` <a href="${ntSrc}" target="_blank" rel="noopener">Source</a>` : ''}</div>` : '') +
     `<button class="timings-btn" id="timings-btn">Hide route timings</button><div id="timings-box"></div>` +
     dirTabsHTML +
     `<div id="stops-wrap"></div>`;
@@ -460,9 +464,9 @@ function renderWorkings(name, e) {
   const cur = e.code;
   const rows = works.map(w => {
     const p = w.properties;
-    return `<div class="it wk${p.code === cur ? ' on' : ''}" data-w="${p.code}">`
-      + `<span><i class="wkac" data-for="${p.code}"></i>${p.source} <span style="color:var(--muted)">→</span> ${p.destinatio}</span>`
-      + `<span class="wkmeta">${p.nstops} stops${p.trips ? ` · ${p.trips}/day` : ''}</span></div>`;
+    return `<div class="it wk${p.code === cur ? ' on' : ''}" data-w="${escHtml(p.code)}">`
+      + `<span><i class="wkac" data-for="${escHtml(p.code)}"></i>${escHtml(p.source)} <span style="color:var(--muted)">→</span> ${escHtml(p.destinatio)}</span>`
+      + `<span class="wkmeta">${escHtml(p.nstops)} stops${p.trips ? ` · ${escHtml(p.trips)}/day` : ''}</span></div>`;
   }).join('');
   $('card-body').insertAdjacentHTML('afterbegin',
     `<div class="seclbl">${works.length} workings on this service</div><div class="wklist">${rows}</div>`);
@@ -648,12 +652,12 @@ function openStop(f) {
   const c = f.geometry.coordinates;
   selStopMarker = new maplibregl.Marker({ element: pinEl('#f01b48', 1), anchor: 'bottom' }).setLngLat(c).addTo(map);
   const rs = [...new Set(parseRoutes(f.properties['route name']))];
-  $('card-title').innerHTML = `<span class="ttl"><span>${f.properties['Stop Name'] || 'Stop'}</span></span>`;
+  $('card-title').innerHTML = `<span class="ttl"><span>${escHtml(f.properties['Stop Name'] || 'Stop')}</span></span>`;
   // several feed records for one physical stop are merged into this pin; show the
   // other names it goes by so a rider searching either spelling still recognises it
   const alt = f.properties.alt;
   $('card-sub').innerHTML = `Bus stop &middot; ${rs.length} route${rs.length === 1 ? '' : 's'}`
-    + (alt ? `<div style="margin-top:3px">also known as <b>${alt}</b></div>` : '');
+    + (alt ? `<div style="margin-top:3px">also known as <b>${escHtml(alt)}</b></div>` : '');
   $('card-body').innerHTML = `<div class="seclbl">Routes passing here</div>` +
     (rs.length ? `<div class="pillwrap">${rs.map(r => tagHTML(r, ROUTE_IDX[r] && ROUTE_IDX[r].category)).join('')}</div>` : '<span style="color:var(--muted)">No route info</span>');
   $('card-body').querySelectorAll('.service-tag').forEach((t, i) => t.addEventListener('click', () => selectRoute(rs[i])));
@@ -678,8 +682,8 @@ function openStop(f) {
 
 function openTerminus(f) {
   const c = f.geometry.coordinates, nm = f.properties['Name of th'] || 'Terminus';
-  $('card-title').innerHTML = `<span class="ttl"><span>${nm}</span></span>`;
-  $('card-sub').innerHTML = `Bus terminus &middot; ${f.properties.Ownership || ''}`;
+  $('card-title').innerHTML = `<span class="ttl"><span>${escHtml(nm)}</span></span>`;
+  $('card-sub').innerHTML = `Bus terminus &middot; ${escHtml(f.properties.Ownership || '')}`;
   const key = nm.toLowerCase().split(' ')[0];
   const rel = Object.values(ROUTE_IDX).filter(e => (e.source || '').toLowerCase().includes(key) || (e.dest || '').toLowerCase().includes(key)).slice(0, 80);
   $('card-body').innerHTML = rel.length ? `<div class="seclbl">Routes from here</div><div class="pillwrap">${rel.map(e => tagHTML(e.name, e.category)).join('')}</div>` : '<div class="seclbl">Terminus</div>';
@@ -715,7 +719,10 @@ function renderHint() { $('results').innerHTML = '<div class="hint">Type a route
 function openSources() {
   $('card-title').innerHTML = '<span class="ttl"><span>Sources</span></span>';
   $('card-sub').innerHTML = 'Where the routes, times and live buses come from, and how current they are.';
-  $('card-body').innerHTML = SOURCES.map(([t, u, d]) => `<div class="srcitem" style="margin:0 0 12px">${u ? `<a href="${u}" target="_blank" rel="noopener"><b>${t}</b></a>` : `<b>${t}</b>`}<div>${d}</div></div>`).join('');
+  $('card-body').innerHTML = SOURCES.map(([t, u, d]) => {
+    const href = safeHref(u);
+    return `<div class="srcitem" style="margin:0 0 12px">${href ? `<a href="${href}" target="_blank" rel="noopener"><b>${escHtml(t)}</b></a>` : `<b>${escHtml(t)}</b>`}<div>${escHtml(d)}</div></div>`;
+  }).join('');
   showCard();
 }
 renderHint();
@@ -732,8 +739,8 @@ $('q').addEventListener('input', () => {
   const sts = ((STOPS && STOPS.features) || []).filter(f =>
     ((f.properties['Stop Name'] || '') + ' ' + (f.properties.alt || '')).toLowerCase().includes(v)).slice(0, 20);
   let h = '';
-  if (rts.length) h += '<div class="grp">Routes</div>' + rts.map(e => `<div class="it" data-r="${e.name}">${tagHTML(e.name, e.category)}<span>${e.source || ''} → ${e.dest || ''}</span></div>`).join('');
-  if (sts.length) h += '<div class="grp">Stops</div>' + sts.map((f, i) => `<div class="it" data-s="${i}"><svg width="15" height="15" viewBox="0 0 24 24" style="color:var(--red);flex:0 0 auto" fill="currentColor"><path d="M12 2a8 8 0 0 0-8 8c0 5.4 8 12 8 12s8-6.6 8-12a8 8 0 0 0-8-8zm0 11a3 3 0 1 1 0-6 3 3 0 0 1 0 6z"/></svg><span>${f.properties['Stop Name']}<div class="sub">${parseRoutes(f.properties['route name']).join(', ')}</div></span></div>`).join('');
+  if (rts.length) h += '<div class="grp">Routes</div>' + rts.map(e => `<div class="it" data-r="${escHtml(e.name)}">${tagHTML(e.name, e.category)}<span>${escHtml(e.source || '')} → ${escHtml(e.dest || '')}</span></div>`).join('');
+  if (sts.length) h += '<div class="grp">Stops</div>' + sts.map((f, i) => `<div class="it" data-s="${i}"><svg width="15" height="15" viewBox="0 0 24 24" style="color:var(--red);flex:0 0 auto" fill="currentColor"><path d="M12 2a8 8 0 0 0-8 8c0 5.4 8 12 8 12s8-6.6 8-12a8 8 0 0 0-8-8zm0 11a3 3 0 1 1 0-6 3 3 0 0 1 0 6z"/></svg><span>${escHtml(f.properties['Stop Name'])}<div class="sub">${escHtml(parseRoutes(f.properties['route name']).join(', '))}</div></span></div>`).join('');
   $('results').innerHTML = h || '<div class="hint">No matches.</div>';
   $('results').querySelectorAll('[data-r]').forEach(el => el.addEventListener('click', () => selectRoute(el.dataset.r)));
   $('results').querySelectorAll('[data-s]').forEach(el => el.addEventListener('click', () => openStop(sts[+el.dataset.s])));
