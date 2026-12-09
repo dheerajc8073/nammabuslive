@@ -17,6 +17,7 @@
 'use strict';
 const BUSMAP = (() => {
   const $ = id => document.getElementById(id);
+  const escHtml = s => String(s ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
 
   /* ── 3D bus size ──
      Sprite scale against zoom, applied to a sprite drawn at 9 px per metre
@@ -44,7 +45,7 @@ const BUSMAP = (() => {
     const s = scale || 1; const el = document.createElement('div'); el.className = 'pin-marker';
     el.innerHTML = `<svg width="${26 * s}" height="${32 * s}" viewBox="0 0 26 32" xmlns="http://www.w3.org/2000/svg">
     <path fill="#fff" d="M2.85 20.79a12.76 12.76 0 1 1 19.8 0l-.03.03c-.24.29-.49.57-.75.84l-9.12 10.19-9.12-10.2c-.26-.26-.51-.54-.75-.83l-.03-.03z"/>
-    <path fill="${color}" d="M5.39 19.14a9.75 9.75 0 1 1 14.72 0l-7.36 8.9-7.36-8.9z"/>
+    <path fill="${escHtml(color)}" d="M5.39 19.14a9.75 9.75 0 1 1 14.72 0l-7.36 8.9-7.36-8.9z"/>
     <path fill="#fff" d="${BUS_PATH}"/></svg>`;
     return el;
   }
@@ -165,7 +166,16 @@ const BUSMAP = (() => {
     }
     $('search-fab').addEventListener('click', e => { e.stopPropagation(); setSearch(!document.body.classList.contains('search-open')); });
     $('panel').addEventListener('click', e => { if (e.target.closest('.ptop') && !inert(e.target)) setSearch(false); });
-    document.addEventListener('keydown', e => { if (e.key === 'Escape') setSearch(false); });
+    document.addEventListener('keydown', e => {
+      if (e.key === 'Escape') {
+        setSearch(false);
+        const lmEl = $('layer-menu');
+        if (lmEl) {
+          lmEl.classList.remove('open');
+          if ($('layers-btn')) $('layers-btn').setAttribute('aria-expanded', 'false');
+        }
+      }
+    });
     document.addEventListener('click', e => {
       if (!document.body.classList.contains('search-open')) return;
       if (e.target.closest('#panel') || e.target.closest('#fabs')) return;
@@ -187,8 +197,17 @@ const BUSMAP = (() => {
     })();
     const lm = $('layer-menu');
     if (lm && $('layers-btn')) {
-      $('layers-btn').addEventListener('click', e => { e.stopPropagation(); lm.classList.toggle('open'); });
-      document.addEventListener('click', e => { if (!lm.contains(e.target) && e.target.closest('#layers-btn') == null) lm.classList.remove('open'); });
+      $('layers-btn').addEventListener('click', e => {
+        e.stopPropagation();
+        const open = lm.classList.toggle('open');
+        $('layers-btn').setAttribute('aria-expanded', open ? 'true' : 'false');
+      });
+      document.addEventListener('click', e => {
+        if (!lm.contains(e.target) && e.target.closest('#layers-btn') == null) {
+          lm.classList.remove('open');
+          $('layers-btn').setAttribute('aria-expanded', 'false');
+        }
+      });
     }
     const tb = $('tilt-btn');
     if (tb) {
@@ -229,7 +248,7 @@ const BUSMAP = (() => {
   const LOOP_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/></svg>';
   function railHTML(s, back, o = {}) {
     const extra = o.extra || (() => '');
-    const cell = (st, i) => st ? `<span class="nm">${st[1]}</span>${i != null ? extra(st, i) : ''}`
+    const cell = (st, i) => st ? `<span class="nm">${escHtml(st[1])}</span>${i != null ? extra(st, i) : ''}`
                                : '<span class="none">—</span>';
     if (!back) {
       const loop = !!o.loop;
@@ -237,15 +256,15 @@ const BUSMAP = (() => {
         const last = i === s.length - 1;
         const arw = (i % 3 === 1 && !last && o.arrows !== false) ? '<span class="arw dn"></span>' : '';
         const cls = (i === 0 ? ' stop-start' : '') + (last && !loop ? ' stop-end' : '');
-        return `<li class="grid ${i === 0 || last ? 'term' : ''}" data-i="${i}" data-y="${st[2]}" data-x="${st[3]}">`
+        return `<li class="grid ${i === 0 || last ? 'term' : ''}" data-i="${i}" data-y="${escHtml(st[2])}" data-x="${escHtml(st[3])}">`
           + `<div class="rl out${cls}"><span class="dot"></span>${arw}</div>`
           + `<div class="lbl out">${cell(st, i)}</div></li>`;
       }).join('');
-      const tail = loop && s.length ? `<div class="loopback" data-i="0" data-y="${s[0][2]}" data-x="${s[0][3]}">${LOOP_ICON}<span>Loops back to <b>${s[0][1]}</b></span></div>` : '';
+      const tail = loop && s.length ? `<div class="loopback" data-i="0" data-y="${escHtml(s[0][2])}" data-x="${escHtml(s[0][3])}">${LOOP_ICON}<span>Loops back to <b>${escHtml(s[0][1])}</b></span></div>` : '';
       return `<div class="rail single${loop ? ' loop' : ''}">`
-        + (o.head ? `<div class="bothways">${o.head}</div>` : '')
+        + (o.head ? `<div class="bothways">${escHtml(o.head)}</div>` : '')
         + `<ul>${rows}</ul>${tail}</div>`
-        + (o.note ? `<div class="tmsg" style="padding:10px 2px">${o.note}</div>` : '');
+        + (o.note ? `<div class="tmsg" style="padding:10px 2px">${escHtml(o.note)}</div>` : '');
     }
     const key = st => (st[1] || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
     const pool = new Map();
@@ -260,7 +279,7 @@ const BUSMAP = (() => {
       if (m) pool.delete(key(st));
       const dn = (i % 3 === 1) ? '<span class="arw dn"></span>' : '';
       const up = (i % 3 === 1) ? '<span class="arw up"></span>' : '';
-      return `<li class="grid" data-i="${i}" data-y="${st[2]}" data-x="${st[3]}">`
+      return `<li class="grid" data-i="${i}" data-y="${escHtml(st[2])}" data-x="${escHtml(st[3])}">`
         + `<div class="lbl l out">${cell(st, i)}</div>`
         + `<div class="rl out"><span class="dot"></span>${dn}</div>`
         + `<div class="link${m ? '' : ' none'}"></div>`
@@ -269,12 +288,12 @@ const BUSMAP = (() => {
     }).join('');
     const left = pool.size;
     return `<div class="rail">`
-      + `<div class="grid"><div class="capname" data-i="0" data-y="${t0[2]}" data-x="${t0[3]}">${t0[1]}${extra(t0, 0)}</div></div>`
+      + `<div class="grid"><div class="capname" data-i="0" data-y="${escHtml(t0[2])}" data-x="${escHtml(t0[3])}">${escHtml(t0[1])}${extra(t0, 0)}</div></div>`
       + `<div class="grid"><div></div><div class="cap" data-i="0"><span class="capdot"></span></div><div></div></div>`
       + `<div class="grid hdr"><div class="l">Going</div><div></div><div></div><div></div><div class="r">Coming back</div></div>`
       + `<ul>${rows}</ul>`
       + `<div class="grid"><div></div><div class="cap btm" data-i="${s.length - 1}"><span class="capdot"></span></div><div></div></div>`
-      + `<div class="grid"><div class="capname" data-i="${s.length - 1}" data-y="${t1[2]}" data-x="${t1[3]}">${t1[1]}${extra(t1, s.length - 1)}</div></div></div>`
+      + `<div class="grid"><div class="capname" data-i="${s.length - 1}" data-y="${escHtml(t1[2])}" data-x="${escHtml(t1[3])}">${escHtml(t1[1])}${extra(t1, s.length - 1)}</div></div></div>`
       + (left ? `<div class="tmsg" style="padding:10px 2px">${left} stop${left === 1 ? '' : 's'} on the return leg have no counterpart here — the two directions do not use identical stops.</div>` : '');
   }
 
@@ -368,7 +387,7 @@ const BUSMAP = (() => {
     return `<div class="dnclock"><div class="dn1">${svg}</div>`
       + `<div class="dn-caps"><div class="dn-cap night"><b>Night</b> 6 pm – 6 am<span>${nightN} trip${nightN === 1 ? '' : 's'}${pct(nightN)}</span></div>`
       + `<div class="dn-cap day"><b>Day</b> 6 am – 6 pm<span>${dayN} trip${dayN === 1 ? '' : 's'}${pct(dayN)}</span></div></div></div>`
-      + `<div class="dn-peak dn-sun">Wedges gold while the sun is up in ${place} today, ${hhmm(rise)}–${hhmm(set)}</div>`
+      + `<div class="dn-peak dn-sun">Wedges gold while the sun is up in ${escHtml(place)} today, ${hhmm(rise)}–${hhmm(set)}</div>`
       + (tot ? `<div class="dn-peak">Busiest hour <b>${String(peak).padStart(2, '0')}:00–${String((peak + 1) % 24).padStart(2, '0')}:00</b> · ${max} departure${max === 1 ? '' : 's'}</div>` : '');
   }
 
@@ -393,5 +412,5 @@ const BUSMAP = (() => {
   // device pixels drawn per screen point: every one is GPU work. 1.25 on a basic phone, 1.75 on the rest, up to 2.5 where it can
   const pixelRatio = () => Math.min(window.devicePixelRatio || 1, TIER === 'low' ? 1.25 : TIER === 'mid' ? 1.75 : 2.5);
 
-  return { BUS_SIZE, quietAttribution, busScale, lerp, hashColor, pinEl, fitPad, warm, dark, chrome, railHTML, dayShape, sunHours, hhmm, hoursClock, json, TIER, pixelRatio };
+  return { BUS_SIZE, escHtml, quietAttribution, busScale, lerp, hashColor, pinEl, fitPad, warm, dark, chrome, railHTML, dayShape, sunHours, hhmm, hoursClock, json, TIER, pixelRatio };
 })();

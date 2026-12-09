@@ -56,3 +56,18 @@ test('BUSMAP.hoursClock renders valid dial and day/night split', () => {
   assert.match(html, /Bengaluru today/);
   assert.match(html, /Busiest hour <b>09:00–10:00<\/b> · 12 departures/);
 });
+
+test('BUSMAP.escHtml and BUSMAP.railHTML escape special HTML characters', () => {
+  const BUSMAP = loadBusmap();
+  assert.equal(BUSMAP.escHtml('<script>"a&b\'</script>'), '&lt;script&gt;&quot;a&amp;b&#39;&lt;/script&gt;');
+  const stops = [
+    ['S1', 'Majestic & KBS', 12.97, 77.57],
+    ['S2', '<img src=x onerror=alert(1)>', 12.98, 77.58],
+  ];
+  const html = BUSMAP.railHTML(stops, null, { head: 'A & B', note: '<b>Note</b>' });
+  assert.ok(!html.includes('<img src=x'));
+  assert.ok(!html.includes('<b>Note</b>'));
+  assert.match(html, /Majestic &amp; KBS/);
+  assert.match(html, /&lt;img src=x onerror=alert\(1\)&gt;/);
+  assert.match(html, /&lt;b&gt;Note&lt;\/b&gt;/);
+});
