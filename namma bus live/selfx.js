@@ -52,7 +52,7 @@ const SELFX = (() => {
     }`;
   const STRIDE = 11;                                           // pos2 off2 uv2 col4 mode1
   const MOBILE = matchMedia('(pointer: coarse)').matches || (navigator.hardwareConcurrency || 8) <= 4;
-  const CALM = matchMedia('(prefers-reduced-motion: reduce)').matches || document.documentElement.classList.contains('bm-calm');   // a11y.js Reduce motion
+  const isCalm = () => matchMedia('(prefers-reduced-motion: reduce)').matches || document.documentElement.classList.contains('bm-calm');   // a11y.js Reduce motion
   const mercX = lng => (lng + 180) / 360;
   const mercY = lat => (180 - (180 / Math.PI) * Math.log(Math.tan(Math.PI / 4 + lat * Math.PI / 360))) / 360;
   const clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v));
@@ -85,6 +85,7 @@ const SELFX = (() => {
     function build(now) {
       n = 0;
       const S = shown; if (!S) return 0;
+      const CALM = isCalm();
       const fade = cur ? sstep(0, 0.35, now - t0) : 1 - sstep(0, 0.3, now - tOff);
       if (fade <= 0) return 0;
       const { mk, discR, bw, z } = S, c = S.col;
@@ -123,15 +124,37 @@ const SELFX = (() => {
     const layer = {
       id: opts.id || 'sel-fx', type: 'custom', renderingMode: '2d',
       onAdd(m, gl) {
-        const sh = (t, src) => { const s = gl.createShader(t); gl.shaderSource(s, src); gl.compileShader(s); return s; };
+        const sh = (t, src) => {
+          const s = gl.createShader(t);
+          gl.shaderSource(s, src);
+          gl.compileShader(s);
+          if (gl.getShaderParameter && !gl.getShaderParameter(s, gl.COMPILE_STATUS)) {
+            gl.deleteShader && gl.deleteShader(s);
+            return null;
+          }
+          return s;
+        };
+        const vs = sh(gl.VERTEX_SHADER, VS), fs = sh(gl.FRAGMENT_SHADER, FS);
+        if (!vs || !fs) { this.failed = true; return; }
         const pr = gl.createProgram();
-        gl.attachShader(pr, sh(gl.VERTEX_SHADER, VS)); gl.attachShader(pr, sh(gl.FRAGMENT_SHADER, FS)); gl.linkProgram(pr);
+        gl.attachShader(pr, vs); gl.attachShader(pr, fs); gl.linkProgram(pr);
+        gl.deleteShader && gl.deleteShader(vs);
+        gl.deleteShader && gl.deleteShader(fs);
+        if (gl.getProgramParameter && !gl.getProgramParameter(pr, gl.LINK_STATUS)) {
+          gl.deleteProgram && gl.deleteProgram(pr);
+          this.failed = true;
+          return;
+        }
         this.pr = pr; this.buf = gl.createBuffer(); this.loc = {};
         for (const a of ['a_pos', 'a_off', 'a_uv', 'a_col', 'a_mode']) this.loc[a] = gl.getAttribLocation(pr, a);
         for (const u of ['u_matrix', 'u_view', 'u_tex', 'u_rect', 'u_tap']) this.loc[u] = gl.getUniformLocation(pr, u);
       },
+      onRemove(m, gl) {
+        if (this.buf && gl.deleteBuffer) { gl.deleteBuffer(this.buf); this.buf = null; }
+        if (this.pr && gl.deleteProgram) { gl.deleteProgram(this.pr); this.pr = null; }
+      },
       render(gl, matrix) {
-        if (!on || !shown) return;
+        if (!on || !shown || this.failed || !this.pr) return;
         const now = performance.now() / 1000;
         if (!build(now)) { if (!cur) shown = null; return; }
         const tex = opts.tex && opts.tex(); if (!tex) return;
@@ -159,7 +182,7 @@ const SELFX = (() => {
     };
     // while something is drawn, the next frame is asked for at once (a phone: ~30 a second, to stay cool)
     function tick() {
-      if (CALM && cur && performance.now() / 1000 - t0 > 0.4) return;
+      if (isCalm() && cur && performance.now() / 1000 - t0 > 0.4) return;
       if (!MOBILE) { map.triggerRepaint(); return; }
       if (pending) return; pending = true;
       setTimeout(() => { pending = false; map.triggerRepaint(); }, 33);
