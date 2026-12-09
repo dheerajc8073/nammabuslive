@@ -24,8 +24,14 @@
 
   const inputFrom = document.getElementById('plan-from');
   const inputTo = document.getElementById('plan-to');
+  const clearFromBtn = document.getElementById('plan-from-clear');
+  const clearToBtn = document.getElementById('plan-to-clear');
   const submitBtn = document.getElementById('plan-submit-btn');
   const modeChips = document.querySelectorAll('.mchip');
+
+  const escHtml = (typeof BUSMAP !== 'undefined' && BUSMAP.escHtml)
+    ? BUSMAP.escHtml
+    : (s => String(s ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch])));
 
   if (!tabSearch || !tabPlan || !planView) return;
 
@@ -81,9 +87,16 @@
   }
 
   // 3. Autocomplete Setup
-  function setupAutocomplete(inputEl, onSelect) {
+  function setupAutocomplete(inputEl, clearBtn, onSelect) {
+    if (!inputEl) return;
     let dropdown = null;
     let timer = null;
+
+    function syncClearBtn() {
+      if (clearBtn) {
+        clearBtn.style.display = inputEl.value.length > 0 ? 'flex' : 'none';
+      }
+    }
 
     function closeDropdown() {
       if (dropdown) {
@@ -92,7 +105,31 @@
       }
     }
 
+    if (clearBtn) {
+      syncClearBtn();
+      clearBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        inputEl.value = '';
+        syncClearBtn();
+        closeDropdown();
+        onSelect(null);
+        inputEl.focus();
+      });
+    }
+
+    inputEl.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && dropdown) {
+        e.stopPropagation();
+        closeDropdown();
+      } else if (e.key === 'Enter') {
+        e.preventDefault();
+        closeDropdown();
+        submitBtn.click();
+      }
+    });
+
     inputEl.addEventListener('input', () => {
+      syncClearBtn();
       const q = inputEl.value.trim();
       clearTimeout(timer);
       closeDropdown();
@@ -115,12 +152,13 @@
             const agencyClass = s.agency === 'BMRCL' ? 'BMRCL' : 'BMTC';
             const modeIcon = s.mode === 'SUBWAY' ? '🚇' : '🚌';
             item.innerHTML = `
-              <span>${modeIcon} ${s.name}</span>
-              <span class="plan-ac-agency ${agencyClass}">${s.agency}</span>
+              <span>${modeIcon} ${escHtml(s.name)}</span>
+              <span class="plan-ac-agency ${agencyClass}">${escHtml(s.agency || 'BMTC')}</span>
             `;
             item.addEventListener('click', (e) => {
               e.stopPropagation();
               inputEl.value = s.name;
+              syncClearBtn();
               closeDropdown();
               onSelect(s);
             });
@@ -141,8 +179,8 @@
     });
   }
 
-  setupAutocomplete(inputFrom, (stop) => { selectedFrom = stop; });
-  setupAutocomplete(inputTo, (stop) => { selectedTo = stop; });
+  setupAutocomplete(inputFrom, clearFromBtn, (stop) => { selectedFrom = stop; });
+  setupAutocomplete(inputTo, clearToBtn, (stop) => { selectedTo = stop; });
 
   // 4. Submit Journey Plan
   submitBtn.addEventListener('click', async () => {
@@ -150,7 +188,7 @@
     const toText = inputTo.value.trim();
 
     if (!fromText || !toText) {
-      alert('Please enter both origin and destination.');
+      planResults.innerHTML = '<div class="hint" style="color:var(--red)">Please enter both origin and destination.</div>';
       return;
     }
 
@@ -210,7 +248,7 @@
 
       if (!resp.ok) {
         const err = await resp.json().catch(() => ({}));
-        planResults.innerHTML = `<div class="hint" style="color:var(--red)"><b>Planning Error:</b> ${err.detail || 'Service unavailable'}</div>`;
+        planResults.innerHTML = `<div class="hint" style="color:var(--red)"><b>Planning Error:</b> ${escHtml(err.detail || 'Service unavailable')}</div>`;
         return;
       }
 
@@ -259,13 +297,13 @@
       if (it.realtime_enriched) hasRealtimeOverall = true;
 
       let legBadges = '';
-      it.legs.forEach((l, lIdx) => {
+      (it.legs || []).forEach((l, lIdx) => {
         if (lIdx > 0) legBadges += '<span class="leg-arrow">&rarr;</span>';
         if (l.mode === 'WALK') {
           legBadges += `<span class="leg-badge" style="background:#64748b;color:#fff">🚶 ${Math.round(l.duration / 60)}m</span>`;
         } else {
-          const color = l.route ? l.route.color : '#2563eb';
-          const name = l.route ? l.route.short_name : l.mode;
+          const color = escHtml(l.route ? l.route.color : '#2563eb');
+          const name = escHtml(l.route ? l.route.short_name : l.mode);
           const icon = l.mode === 'SUBWAY' ? '🚇' : '🚌';
           const liveDot = (l.is_live && l.live_vehicle) ? '<span class="badge-dot" title="Live bus tracking active"></span>' : '';
           legBadges += `<span class="leg-badge" style="background:${color}">${icon} ${name} ${liveDot}</span>`;
@@ -286,13 +324,13 @@
         rtStatusPill = '<span class="itin-rt-pill sched">📅 Scheduled</span>';
       }
 
-      const rankTagHtml = it.rank_tag ? `<span class="itin-rank-tag">${it.rank_tag}</span>` : '';
+      const rankTagHtml = it.rank_tag ? `<span class="itin-rank-tag">${escHtml(it.rank_tag)}</span>` : '';
 
       html += `
         <div class="itin-card" data-idx="${idx}">
           <div class="itin-top">
             <div><span class="itin-dur">${mins} mins</span> ${rankTagHtml}</div>
-            <div>${rtStatusPill} <span class="itin-times" style="margin-left:6px">${startTimeStr} &ndash; ${endTimeStr}</span></div>
+            <div>${rtStatusPill} <span class="itin-times" style="margin-left:6px">${escHtml(startTimeStr)} &ndash; ${escHtml(endTimeStr)}</span></div>
           </div>
           <div class="itin-legs">${legBadges}</div>
           <div class="itin-bottom">
@@ -474,11 +512,13 @@
     if (!card || !cardTitle || !cardSub || !cardBody) return;
 
     const mins = Math.round(itinerary.duration / 60);
-    cardTitle.innerHTML = `<span class="ttl"><span>${mins} mins Multimodal Journey</span><span>${formatTime(itinerary.start_time)} &rarr; ${formatTime(itinerary.end_time)}</span></span>`;
-    cardSub.innerHTML = `<b>${itinerary.summary}</b> &middot; ${itinerary.transfers} transfer(s) &middot; ${Math.round(itinerary.walk_distance)}m walk`;
+    const startStr = itinerary.departure_time_formatted || formatTime(itinerary.start_time);
+    const endStr = itinerary.arrival_time_formatted || formatTime(itinerary.end_time);
+    cardTitle.innerHTML = `<span class="ttl"><span>${mins} mins Multimodal Journey</span><span>${escHtml(startStr)} &rarr; ${escHtml(endStr)}</span></span>`;
+    cardSub.innerHTML = `<b>${escHtml(itinerary.summary)}</b> &middot; ${itinerary.transfers} transfer(s) &middot; ${Math.round(itinerary.walk_distance)}m walk`;
 
     let stepsHtml = '<div class="seclbl">Step-by-step directions</div>';
-    itinerary.legs.forEach((leg, i) => {
+    (itinerary.legs || []).forEach((leg, i) => {
       const modeIcon = leg.mode === 'SUBWAY' ? '🚇' : (leg.mode === 'BUS' ? '🚌' : '🚶');
       const legDur = Math.round(leg.duration / 60);
       const legDist = Math.round(leg.distance);
@@ -490,18 +530,18 @@
           <div class="journey-step">
             <div class="journey-step-header">
               <span>🚶</span>
-              <b>Walk to ${leg.to_place.name}</b>
+              <b>Walk to ${escHtml(leg.to_place.name)}</b>
             </div>
             <div class="journey-step-meta">
-              ${depTime} &rarr; ${arrTime} &middot; ${legDur} min &middot; ${legDist} meters
+              ${escHtml(depTime)} &rarr; ${escHtml(arrTime)} &middot; ${legDur} min &middot; ${legDist} meters
             </div>
           </div>
         `;
       } else {
-        const agency = leg.route ? leg.route.agency_name : 'Transit';
-        const color = leg.route ? leg.route.color : '#2563eb';
-        const rName = leg.route ? leg.route.short_name : 'Transit';
-        const headsign = leg.trip && leg.trip.trip_headsign ? ` towards <b>${leg.trip.trip_headsign}</b>` : ` towards <b>${leg.to_place.name}</b>`;
+        const agency = escHtml(leg.route ? leg.route.agency_name : 'Transit');
+        const color = escHtml(leg.route ? leg.route.color : '#2563eb');
+        const rName = escHtml(leg.route ? leg.route.short_name : 'Transit');
+        const headsign = leg.trip && leg.trip.trip_headsign ? ` towards <b>${escHtml(leg.trip.trip_headsign)}</b>` : ` towards <b>${escHtml(leg.to_place.name)}</b>`;
 
         let transferInfo = '';
         if (leg.transfer_wait_duration && leg.transfer_wait_duration > 30) {
@@ -515,21 +555,20 @@
           const delayClass = (lv.delay_seconds && lv.delay_seconds > 60) ? 'delayed' : 'ontime';
           const speedHtml = lv.speed_kmh ? `<span class="live-speed">${Math.round(lv.speed_kmh)} km/h</span>` : '';
           const confLabel = lv.association_confidence || lv.confidence || 'EXACT_TRIP';
-          const freshLabel = lv.gps_freshness || lv.freshness || 'LIVE';
-          const confClass = confLabel.toLowerCase();
+          const confClass = confLabel.toLowerCase().replace(/[^a-z0-9_-]/g, '');
           const dotHtml = isLiveGps ? '<span class="live-pulse-dot"></span>' : '<span style="display:inline-block;width:7px;height:7px;border-radius:50%;background:#d97706;margin-right:4px"></span>';
-          const freshTag = isLiveGps ? '<span class="itin-rt-pill live" style="font-size:9.5px">LIVE</span>' : `<span class="itin-rt-pill stale" style="font-size:9.5px">STALE (${lv.gps_freshness_seconds}s)</span>`;
+          const freshTag = isLiveGps ? '<span class="itin-rt-pill live" style="font-size:9.5px">LIVE</span>' : `<span class="itin-rt-pill stale" style="font-size:9.5px">STALE (${escHtml(lv.gps_freshness_seconds)}s)</span>`;
           const reasonText = lv.association_reason ? lv.association_reason.replace(/_/g, ' ') : 'verified match';
 
           liveStatusHtml = `
             <div class="journey-live-status">
               ${dotHtml}
-              <span class="live-veh-reg">Bus: <b>${lv.vehicle_id}</b></span>
-              <span class="conf-pill conf-${confClass}">${confLabel}</span>
+              <span class="live-veh-reg">Bus: <b>${escHtml(lv.vehicle_id)}</b></span>
+              <span class="conf-pill conf-${confClass}">${escHtml(confLabel)}</span>
               ${freshTag}
-              <span class="live-delay-tag ${delayClass}">${lv.delay_text}</span>
+              <span class="live-delay-tag ${delayClass}">${escHtml(lv.delay_text)}</span>
               ${speedHtml}
-              <span style="font-size:10.5px;color:var(--muted);margin-left:auto">${reasonText}</span>
+              <span style="font-size:10.5px;color:var(--muted);margin-left:auto">${escHtml(reasonText)}</span>
             </div>
           `;
         } else if (leg.mode === 'BUS') {
@@ -541,8 +580,8 @@
         }
 
         const timingHtml = leg.predicted_departure_formatted 
-          ? `Predicted: <b>${leg.predicted_departure_formatted}</b> &middot; Sched: ${leg.scheduled_departure_formatted || depTime}`
-          : `Departure: <b>${depTime}</b> (Scheduled)`;
+          ? `Predicted: <b>${escHtml(leg.predicted_departure_formatted)}</b> &middot; Sched: ${escHtml(leg.scheduled_departure_formatted || depTime)}`
+          : `Departure: <b>${escHtml(depTime)}</b> (Scheduled)`;
 
         stepsHtml += `
           <div class="journey-step">
@@ -550,11 +589,11 @@
             <div class="journey-step-header">
               <span>${modeIcon}</span>
               <span class="service-tag" style="background:${color}">${rName}</span>
-              <b>Board at ${leg.from_place.name}</b>
+              <b>Board at ${escHtml(leg.from_place.name)}</b>
             </div>
             <div class="journey-step-meta">
               Ride ${agency}${headsign}<br>
-              ${timingHtml} &middot; Alight at <b>${leg.to_place.name}</b> (${arrTime}) &middot; ${legDur} min (${legDist}m)
+              ${timingHtml} &middot; Alight at <b>${escHtml(leg.to_place.name)}</b> (${escHtml(arrTime)}) &middot; ${legDur} min (${legDist}m)
             </div>
             ${liveStatusHtml}
           </div>
