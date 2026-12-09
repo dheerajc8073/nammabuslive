@@ -27,6 +27,19 @@
   let cachedUsage = null;
   let isLoading = false;
 
+  const escHtml = (typeof BUSMAP !== 'undefined' && BUSMAP.escHtml)
+    ? BUSMAP.escHtml
+    : (s => String(s ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch])));
+
+  async function fetchJson(url, opts) {
+    const r = await fetch(url, opts);
+    if (!r.ok) {
+      const errData = await r.json().catch(() => ({}));
+      throw new Error(errData.detail || `HTTP ${r.status}`);
+    }
+    return r.json();
+  }
+
   // DOM Elements
   const tabSearch = document.getElementById('tab-search');
   const tabPlan = document.getElementById('tab-plan');
@@ -125,9 +138,9 @@
     aiContent.innerHTML = '<div style="padding:28px;text-align:center;color:#94a3b8;font-size:12px;">Loading fleet intelligence metrics...</div>';
     try {
       const [sumRes, usageRes, queueRes] = await Promise.all([
-        fetch('/api/ai/vehicles/summary').then(r => r.json()),
-        fetch('/api/ai/usage').then(r => r.json()),
-        fetch('/api/ai/vehicles/review-queue?limit=3').then(r => r.json()).catch(() => ({ items: [] }))
+        fetchJson('/api/ai/vehicles/summary'),
+        fetchJson('/api/ai/usage'),
+        fetchJson('/api/ai/vehicles/review-queue?limit=3').catch(() => ({ items: [] }))
       ]);
       cachedSummary = sumRes;
       cachedUsage = usageRes;
@@ -164,12 +177,12 @@
         queuePreviewHTML = previewItems.map(item => `
           <div style="background:rgba(15,23,42,0.6);border:1px solid rgba(255,255,255,0.06);border-radius:8px;padding:9px 11px;display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
             <div>
-              <div style="font-weight:800;font-size:12.5px;color:#f8fafc;font-family:monospace;">${item.vehicle_id}</div>
-              <div style="font-size:10.5px;color:#94a3b8;">Suggested: <b style="color:#38bdf8;">${item.suggested_category}</b> (${Math.round(item.confidence_score * 100)}%)</div>
+              <div style="font-weight:800;font-size:12.5px;color:#f8fafc;font-family:monospace;">${escHtml(item.vehicle_id)}</div>
+              <div style="font-size:10.5px;color:#94a3b8;">Suggested: <b style="color:#38bdf8;">${escHtml(item.suggested_category)}</b> (${Math.round((item.confidence_score || 0) * 100)}%)</div>
             </div>
             <div style="display:flex;gap:5px;">
-              <button class="ai-btn-sm ai-btn-inspect" data-action="inspect" data-veh="${item.vehicle_id}" style="padding:4px 8px;font-size:10.5px;">Inspect</button>
-              <button class="ai-btn-sm ai-btn-approve" data-action="approve" data-veh="${item.vehicle_id}" data-cat="${item.suggested_category}" style="padding:4px 8px;font-size:10.5px;">Approve</button>
+              <button class="ai-btn-sm ai-btn-inspect" data-action="inspect" data-veh="${escHtml(item.vehicle_id)}" style="padding:4px 8px;font-size:10.5px;">Inspect</button>
+              <button class="ai-btn-sm ai-btn-approve" data-action="approve" data-veh="${escHtml(item.vehicle_id)}" data-cat="${escHtml(item.suggested_category)}" style="padding:4px 8px;font-size:10.5px;">Approve</button>
             </div>
           </div>
         `).join('');
@@ -249,9 +262,9 @@
             <span style="font-size:9.5px;font-weight:800;background:rgba(74,222,128,0.15);color:#4ade80;padding:2px 6px;border-radius:4px;">ACTIVE</span>
           </div>
           <div style="font-size:11px;color:#cbd5e1;line-height:1.5;">
-            <div>Primary Model: <code style="color:#38bdf8;">${usageRes.model || 'openrouter/free'}</code></div>
+            <div>Primary Model: <code style="color:#38bdf8;">${escHtml(usageRes.model || 'openrouter/free')}</code></div>
             <div>Daily Free Quota: <b>${usageRes.remaining_today}</b> of ${usageRes.daily_limit} requests remaining</div>
-            <div>Cache Hit Efficiency: <b style="color:#4ade80;">${Math.round(usageRes.cache_hit_ratio * 100)}%</b> instant response</div>
+            <div>Cache Hit Efficiency: <b style="color:#4ade80;">${Math.round((usageRes.cache_hit_ratio || 0) * 100)}%</b> instant response</div>
           </div>
         </div>
 
@@ -270,7 +283,7 @@
         </div>
       `;
     } catch (err) {
-      aiContent.innerHTML = `<div style="padding:20px;color:#f87171;font-size:12px;">Failed to load fleet summary: ${err.message}</div>`;
+      aiContent.innerHTML = `<div style="padding:20px;color:#f87171;font-size:12px;">Failed to load fleet summary: ${escHtml(err.message)}</div>`;
     }
   }
 
@@ -278,7 +291,7 @@
   async function renderReviewQueueTab() {
     aiContent.innerHTML = '<div style="padding:28px;text-align:center;color:#94a3b8;font-size:12px;">Loading review queue candidates...</div>';
     try {
-      const res = await fetch('/api/ai/vehicles/review-queue?limit=50').then(r => r.json());
+      const res = await fetchJson('/api/ai/vehicles/review-queue?limit=50');
       const items = res.items || [];
 
       if (aiReviewBadge) {
@@ -302,38 +315,38 @@
         </div>`;
 
       items.forEach(item => {
-        const confPct = Math.round(item.confidence_score * 100);
-        const evidenceStr = item.evidence && item.evidence.length ? item.evidence.join(' &bull; ') : 'Telemetry contains generic BMTC ID with no active trip schedule link.';
+        const confPct = Math.round((item.confidence_score || 0) * 100);
+        const evidenceStr = item.evidence && item.evidence.length ? item.evidence.map(escHtml).join(' &bull; ') : 'Telemetry contains generic BMTC ID with no active trip schedule link.';
         const freshBadge = item.last_seen_timestamp && (Date.now()/1000 - item.last_seen_timestamp) < 90
           ? '<span class="ai-badge-live">LIVE</span>'
           : '<span class="ai-badge-stale">STALE</span>';
 
         itemsHTML += `
-          <div class="ai-review-item" data-veh="${item.vehicle_id}">
+          <div class="ai-review-item" data-veh="${escHtml(item.vehicle_id)}">
             <div class="ai-review-top">
-              <span class="ai-review-reg">${item.vehicle_id}</span>
+              <span class="ai-review-reg">${escHtml(item.vehicle_id)}</span>
               <div style="display:flex;gap:4px;align-items:center;">
                 ${freshBadge}
-                <span class="ai-review-badge ai-badge-warn">${item.current_category}</span>
+                <span class="ai-review-badge ai-badge-warn">${escHtml(item.current_category)}</span>
               </div>
             </div>
             <div class="ai-review-reason">
               ${evidenceStr}
             </div>
             <div style="display:flex;justify-content:space-between;align-items:center;font-size:11px;color:#94a3b8;">
-              <span>Suggested: <b style="color:#38bdf8;">${item.suggested_category}</b></span>
+              <span>Suggested: <b style="color:#38bdf8;">${escHtml(item.suggested_category)}</b></span>
               <span>Confidence: <b style="color:#4ade80;">${confPct}%</b></span>
             </div>
             <div class="ai-review-actions">
-              <button class="ai-btn-sm ai-btn-inspect" data-action="inspect" data-veh="${item.vehicle_id}">
+              <button class="ai-btn-sm ai-btn-inspect" data-action="inspect" data-veh="${escHtml(item.vehicle_id)}">
                 <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>
                 <span>Inspect</span>
               </button>
-              <button class="ai-btn-sm ai-btn-approve" data-action="approve" data-veh="${item.vehicle_id}" data-cat="${item.suggested_category}">
+              <button class="ai-btn-sm ai-btn-approve" data-action="approve" data-veh="${escHtml(item.vehicle_id)}" data-cat="${escHtml(item.suggested_category)}">
                 <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>
                 <span>Approve</span>
               </button>
-              <button class="ai-btn-sm ai-btn-reject" data-action="reject" data-veh="${item.vehicle_id}">
+              <button class="ai-btn-sm ai-btn-reject" data-action="reject" data-veh="${escHtml(item.vehicle_id)}">
                 <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
                 <span>Reject</span>
               </button>
@@ -343,7 +356,7 @@
 
       aiContent.innerHTML = itemsHTML;
     } catch (err) {
-      aiContent.innerHTML = `<div style="padding:20px;color:#f87171;font-size:12px;">Failed to load review queue: ${err.message}</div>`;
+      aiContent.innerHTML = `<div style="padding:20px;color:#f87171;font-size:12px;">Failed to load review queue: ${escHtml(err.message)}</div>`;
     }
   }
 
@@ -351,7 +364,7 @@
   async function renderAuditHistoryTab() {
     aiContent.innerHTML = '<div style="padding:28px;text-align:center;color:#94a3b8;font-size:12px;">Loading decision audit trail...</div>';
     try {
-      const audits = await fetch('/api/ai/vehicles/audit-trail?limit=40').then(r => r.json());
+      const audits = await fetchJson('/api/ai/vehicles/audit-trail?limit=40');
       if (!audits.length) {
         aiContent.innerHTML = `
           <div class="ai-cat-card" style="text-align:center;padding:28px;">
@@ -373,19 +386,19 @@
         auditsHTML += `
           <div class="ai-audit-item">
             <div class="ai-audit-header">
-              <span>Bus <b style="color:#f8fafc;font-family:monospace;">${a.vehicle_id}</b> &rarr; <span style="color:#38bdf8;">${a.suggested_category || a.action}</span></span>
-              <span class="ai-audit-action ${actionClass}">${a.action}</span>
+              <span>Bus <b style="color:#f8fafc;font-family:monospace;">${escHtml(a.vehicle_id)}</b> &rarr; <span style="color:#38bdf8;">${escHtml(a.suggested_category || a.action)}</span></span>
+              <span class="ai-audit-action ${actionClass}">${escHtml(a.action)}</span>
             </div>
             <div class="ai-audit-detail">
-              <span>By <b>${a.performed_by || 'operator'}</b> &middot; ${timeStr}</span>
-              ${a.reason ? `<div style="margin-top:4px;font-style:italic;color:#cbd5e1;background:rgba(15,23,42,0.4);padding:4px 6px;border-radius:4px;">"${a.reason}"</div>` : ''}
+              <span>By <b>${escHtml(a.performed_by || 'operator')}</b> &middot; ${escHtml(timeStr)}</span>
+              ${a.reason ? `<div style="margin-top:4px;font-style:italic;color:#cbd5e1;background:rgba(15,23,42,0.4);padding:4px 6px;border-radius:4px;">"${escHtml(a.reason)}"</div>` : ''}
             </div>
           </div>`;
       });
 
       aiContent.innerHTML = auditsHTML;
     } catch (err) {
-      aiContent.innerHTML = `<div style="padding:20px;color:#f87171;font-size:12px;">Failed to load audit history: ${err.message}</div>`;
+      aiContent.innerHTML = `<div style="padding:20px;color:#f87171;font-size:12px;">Failed to load audit history: ${escHtml(err.message)}</div>`;
     }
   }
 
@@ -394,22 +407,22 @@
     aiContent.innerHTML = '<div style="padding:28px;text-align:center;color:#94a3b8;font-size:12px;">Fetching OpenRouter quota status...</div>';
     try {
       const [usage, health] = await Promise.all([
-        fetch('/api/ai/usage').then(r => r.json()),
-        fetch('/api/ai/health').then(r => r.json())
+        fetchJson('/api/ai/usage'),
+        fetchJson('/api/ai/health')
       ]);
 
-      const quotaPct = Math.round(((usage.daily_limit - usage.remaining_today) / usage.daily_limit) * 100);
+      const quotaPct = usage.daily_limit ? Math.round(((usage.daily_limit - usage.remaining_today) / usage.daily_limit) * 100) : 0;
 
       aiContent.innerHTML = `
         <div class="ai-cat-card" style="border-left:3.5px solid #4ade80;">
           <div class="ai-card-title">
             <span>Gateway Health Status</span>
-            <span style="color:#4ade80;font-weight:800;font-size:11px;">${health.status.toUpperCase()}</span>
+            <span style="color:#4ade80;font-weight:800;font-size:11px;">${escHtml((health.status || 'unknown').toUpperCase())}</span>
           </div>
           <div style="font-size:11.5px;color:#cbd5e1;line-height:1.6;">
-            <div>Primary Model: <b style="color:#38bdf8;">${health.configured_model}</b></div>
-            <div>Cache Backend: <b>${health.cache_backend}</b> (Connected: ${health.redis_connected ? '<span style="color:#4ade80;">Yes</span>' : '<span style="color:#fbbf24;">In-Memory Fallback</span>'})</div>
-            <div>Request Timeout: <b>${health.request_timeout_seconds}s</b> &middot; Cache TTL: <b>${Math.round(health.cache_ttl_seconds/60)}m</b></div>
+            <div>Primary Model: <b style="color:#38bdf8;">${escHtml(health.configured_model)}</b></div>
+            <div>Cache Backend: <b>${escHtml(health.cache_backend)}</b> (Connected: ${health.redis_connected ? '<span style="color:#4ade80;">Yes</span>' : '<span style="color:#fbbf24;">In-Memory Fallback</span>'})</div>
+            <div>Request Timeout: <b>${health.request_timeout_seconds}s</b> &middot; Cache TTL: <b>${Math.round((health.cache_ttl_seconds || 0)/60)}m</b></div>
           </div>
         </div>
 
@@ -433,7 +446,7 @@
           </div>
           <div style="font-size:11.5px;color:#cbd5e1;line-height:1.7;">
             <div>Instant Cache Hits: <b style="color:#4ade80;">${usage.total_cache_hits}</b></div>
-            <div>Cache Efficiency Ratio: <b style="color:#4ade80;">${Math.round(usage.cache_hit_ratio * 100)}%</b></div>
+            <div>Cache Efficiency Ratio: <b style="color:#4ade80;">${Math.round((usage.cache_hit_ratio || 0) * 100)}%</b></div>
             <div>Requests This Minute: <b>${usage.requests_this_minute}</b> / ${usage.minute_limit}</div>
             <div>Cumulative Invocations: <b>${usage.total_requests}</b></div>
             <div>Provider Errors / Fallbacks: <b style="color:${usage.total_errors > 0 ? '#f87171' : '#4ade80'};">${usage.total_errors}</b></div>
@@ -445,7 +458,7 @@
           Live bus positions, coordinates, and real-time transit telemetry are never streamed to OpenRouter or external providers. Inference is exclusively user-initiated for ambiguous vehicle classification.
         </div>`;
     } catch (err) {
-      aiContent.innerHTML = `<div style="padding:20px;color:#f87171;font-size:12px;">Failed to load quota info: ${err.message}</div>`;
+      aiContent.innerHTML = `<div style="padding:20px;color:#f87171;font-size:12px;">Failed to load quota info: ${escHtml(err.message)}</div>`;
     }
   }
 
@@ -506,9 +519,9 @@
     box.innerHTML = '<div style="font-size:11px;color:#94a3b8;text-align:center;padding:8px;">Analyzing vehicle intelligence telemetry...</div>';
 
     try {
-      const res = await fetch(`/api/ai/vehicles/${encodeURIComponent(reg)}`).then(r => r.json());
+      const res = await fetchJson(`/api/ai/vehicles/${encodeURIComponent(reg)}`);
       const isVerified = res.classification_status === 'verified';
-      const confPct = Math.round(res.confidence_score * 100);
+      const confPct = Math.round((res.confidence_score || 0) * 100);
       const confCol = confPct >= 80 ? '#4ade80' : (confPct >= 50 ? '#fbbf24' : '#94a3b8');
 
       let evidenceHTML = '';
@@ -516,7 +529,7 @@
         evidenceHTML += `
           <div class="lv-ai-ev-item">
             <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>
-            <span>${ev}</span>
+            <span>${escHtml(ev)}</span>
           </div>`;
       });
 
@@ -533,7 +546,7 @@
           </span>
         </div>
 
-        ${rtoText ? `<div class="lv-ai-rto">Reg: <b>${rtoText}</b></div>` : ''}
+        ${rtoText ? `<div class="lv-ai-rto">Reg: <b>${escHtml(rtoText)}</b></div>` : ''}
 
         <div class="lv-ai-confbar">
           <div class="lv-ai-confbar-fill" style="width:${confPct}%;background:${confCol}"></div>
@@ -583,10 +596,10 @@
     resultBox.innerHTML = '<div style="font-size:11px;color:#94a3b8;padding:8px 0;">Evaluating transit corridors and fleet context...</div>';
 
     try {
-      const res = await fetch(`/api/ai/vehicles/${encodeURIComponent(reg)}/investigate`, {
+      const res = await fetchJson(`/api/ai/vehicles/${encodeURIComponent(reg)}/investigate`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' }
-      }).then(r => r.json());
+      });
 
       btn.disabled = false;
       btn.innerHTML = '<span>⚡ Re-investigate with AI</span>';
@@ -594,11 +607,11 @@
       resultBox.innerHTML = `
         <div class="lv-ai-result">
           <div class="lv-ai-result-hdr">
-            <span>AI Recommendation: <b>${(res.suggested_category || 'unclassified').toUpperCase()}</b></span>
-            <span>${Math.round(res.confidence_score * 100)}%</span>
+            <span>AI Recommendation: <b>${escHtml((res.suggested_category || 'unclassified').toUpperCase())}</b></span>
+            <span>${Math.round((res.confidence_score || 0) * 100)}%</span>
           </div>
           <div class="lv-ai-result-body">
-            ${res.reason || 'Completed analysis based on GTFS telemetry and historical registration context.'}
+            ${escHtml(res.reason || 'Completed analysis based on GTFS telemetry and historical registration context.')}
           </div>
           <div style="margin-top:8px;display:flex;justify-content:flex-end;gap:6px;">
             <button class="ai-btn-sm ai-btn-approve" id="btn-deep-authorize" style="padding:5px 10px;font-size:11px;" type="button">Authorize Suggestion</button>
@@ -615,7 +628,7 @@
     } catch (err) {
       btn.disabled = false;
       btn.innerHTML = '<span>⚡ Investigate with Namma AI</span>';
-      resultBox.innerHTML = `<div style="font-size:11px;color:#f87171;padding:6px 0;">AI analysis error: ${err.message}</div>`;
+      resultBox.innerHTML = `<div style="font-size:11px;color:#f87171;padding:6px 0;">AI analysis error: ${escHtml(err.message)}</div>`;
     }
   }
 
@@ -634,7 +647,7 @@
     scrim.innerHTML = `
       <div class="ai-modal" role="dialog" aria-modal="true">
         <h3 class="ai-modal-h">Authorize Vehicle Category</h3>
-        <p class="ai-modal-desc">Confirm and apply category for vehicle <b style="color:#f8fafc;font-family:monospace;">${vehId}</b>. This updates the database and live map immediately.</p>
+        <p class="ai-modal-desc">Confirm and apply category for vehicle <b style="color:#f8fafc;font-family:monospace;">${escHtml(vehId)}</b>. This updates the database and live map immediately.</p>
         <div>
           <label style="font-size:10px;font-weight:700;color:#94a3b8;display:block;margin-bottom:4px;letter-spacing:0.04em;">SERVICE CATEGORY</label>
           <select id="modal-cat-select" class="ai-select">
@@ -689,7 +702,7 @@
     scrim.innerHTML = `
       <div class="ai-modal" role="dialog" aria-modal="true">
         <h3 class="ai-modal-h">Reject Classification Proposal</h3>
-        <p class="ai-modal-desc">Record rejection rationale for vehicle <b style="color:#f8fafc;font-family:monospace;">${vehId}</b>. Vehicle will remain in unclassified status.</p>
+        <p class="ai-modal-desc">Record rejection rationale for vehicle <b style="color:#f8fafc;font-family:monospace;">${escHtml(vehId)}</b>. Vehicle will remain in unclassified status.</p>
         <div>
           <label style="font-size:10px;font-weight:700;color:#94a3b8;display:block;margin-bottom:4px;letter-spacing:0.04em;">REJECTION REASON (REQUIRED)</label>
           <textarea id="modal-reject-reason" class="ai-textarea" placeholder="e.g. Scrapped training chassis, not active service bus"></textarea>
