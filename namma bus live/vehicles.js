@@ -179,10 +179,10 @@ const BMTC_VEHICLES = (() => {
     }
 
     // 2. Client-side classification using the exact same authoritative rules
-    const id = row[0] || '';
-    const code = (row[1] || '').trim();
-    const fl = row[6] || '';
-    const num = (row.length > 8 && row[8] ? String(row[8]) : '').trim();
+    const id = String(row[0] ?? '');
+    const code = String(row[1] ?? '').trim();
+    const fl = String(row[6] ?? '');
+    const num = (row.length > 8 && row[8] != null ? String(row[8]) : '').trim();
     const text = (num || code).toUpperCase();
 
     const isElectric = fl.includes('e');
@@ -206,6 +206,16 @@ const BMTC_VEHICLES = (() => {
         modelId: 'unclassified-generic',
         confidence: 'UNKNOWN',
         source: 'unmapped_route'
+      };
+    }
+
+    if (/^D\d/.test(text)) {
+      return {
+        catId: 'depot_runs',
+        category: CATEGORIES.depot_runs,
+        modelId: CATEGORIES.depot_runs.modelId,
+        confidence: 'HIGH',
+        source: 'service_schedule_gtfs'
       };
     }
 
