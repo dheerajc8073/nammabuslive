@@ -247,6 +247,7 @@ const BUSMAP = (() => {
      `s`), data-y/data-x (lat/lon) so a page can wire clicks and live progress. */
   const LOOP_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/></svg>';
   function railHTML(s, back, o = {}) {
+    if (!Array.isArray(s) || !s.length) return '';
     const extra = o.extra || (() => '');
     const cell = (st, i) => st ? `<span class="nm">${escHtml(st[1])}</span>${i != null ? extra(st, i) : ''}`
                                : '<span class="none">—</span>';
@@ -299,6 +300,7 @@ const BUSMAP = (() => {
 
   /* When a working runs tells you what it is for: a depot run, a peak-only service. */
   function dayShape(h) {
+    if (!Array.isArray(h) || !h.length) return '';
     const total = h.reduce((a, b) => a + b, 0);
     if (!total) return '';
     const share = (a, b) => h.slice(a, b).reduce((x, y) => x + y, 0) / total;
