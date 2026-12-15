@@ -28,6 +28,9 @@ const COACH = (() => {
     astra:   { name: 'Astra electric', city: 1, key: '#12a4a0', body: '#f4f8f8', roof: '#e2f1f0', glass: '#141a1f', skirt: '#0f8f8b', roofEdge: '#0f8f8b',
                stripes: [[18.6, 10.4, '#1bb3ae'], [17.6, 0.9, '#0b6f6c']], mask: '#16191d', panel: 1, low: 1, ev: 1, bolt: '#ffffff' },
   };
-  const of = fl => (fl || '').includes('e') ? 'astra' : (fl || '').includes('K') ? 'vayu' : (fl || '').includes('a') ? 'vajra' : 'sarige';
+  const of = fl => {
+    const s = String(fl ?? '');
+    return s.includes('e') ? 'astra' : s.includes('K') ? 'vayu' : s.includes('a') ? 'vajra' : 'sarige';
+  };
   return { L, of };
 })();

@@ -187,7 +187,7 @@ const BMTC_VEHICLES = (() => {
 
     const isElectric = fl.includes('e');
     const isAc = fl.includes('a');
-    const isUnmapped = !code || code === 'BMTC' || /^[0-9a-f]{8,}$/i.test(code);
+    const isUnmapped = !text || text === 'BMTC' || /^[0-9A-F]{8,}$/.test(text);
 
     if (isElectric) {
       return {
