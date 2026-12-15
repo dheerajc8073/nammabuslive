@@ -32,8 +32,9 @@ const BUSDELTA = (() => {
       const i = idx >= 0 ? idx : 0;
       idOf = r => String(r[i]);
       const items = Array.isArray(j[list]) ? j[list] : [];
-      rows = new Map(items.filter(r => r != null).map(r => [idOf(r), r]));
-      snap = j; fullAt = Date.now();
+      rows = new Map(items.filter(r => Array.isArray(r) && r.length > i).map(r => [idOf(r), r]));
+      snap = { ...j, [list]: [...rows.values()] };
+      fullAt = Date.now();
     }
     async function full() {
       const sep = url.includes('?') ? '&' : '?';
@@ -43,8 +44,9 @@ const BUSDELTA = (() => {
     }
     function apply(d) {
       for (const k of Array.isArray(d.rm) ? d.rm : []) rows.delete(String(k));
-      for (const r of Array.isArray(d.up) ? d.up : []) if (r != null) rows.set(idOf(r), r);
-      snap = { ...(snap && snap.cols ? { cols: snap.cols } : {}), ...(d.meta || {}), t: d.t, [list]: [...rows.values()] };
+      for (const r of Array.isArray(d.up) ? d.up : []) if (Array.isArray(r) && r.length > 0) rows.set(idOf(r), r);
+      const meta = d.meta && typeof d.meta === 'object' && !Array.isArray(d.meta) ? d.meta : {};
+      snap = { ...(snap && snap.cols ? { cols: snap.cols } : {}), ...meta, t: d.t, [list]: [...rows.values()] };
       stats.deltas++;
     }
     async function step() {
@@ -54,7 +56,9 @@ const BUSDELTA = (() => {
           let d;
           try { d = await getJSON(`${dir}${snap.t}.json`); }
           catch (e) { if (e.status === 404) break; throw e; }
-          if (!d || d.from !== snap.t) throw new Error('delta out of step');
+          if (!d || d.from !== snap.t || (typeof d.t !== 'number' && typeof d.t !== 'string') || d.t === '') {
+            throw new Error('delta out of step');
+          }
           apply(d); deltaOk = true;
         }
       } catch (e) { return full(); }
