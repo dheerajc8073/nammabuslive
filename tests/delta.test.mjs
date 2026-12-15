@@ -107,3 +107,30 @@ test('BUSDELTA.feed rejects malformed snapshot payloads', async () => {
   const feed = BUSDELTA.feed('live/vehicles.json');
   await assert.rejects(() => feed.get(), /invalid snapshot/);
 });
+
+test('BUSDELTA.feed falls back to full fetch when delta misses t or has non-array rows', async () => {
+  const nowSec = Math.floor(1_700_000_000_000 / 1000);
+  let fullCount = 0;
+  const BUSDELTA = loadBusDelta((url) => {
+    if (url.startsWith('live/vehicles.json')) {
+      fullCount++;
+      return jsonResponse({
+        t: nowSec - 5,
+        v: [['KA01-1', '335E'], 'bad-entry', []],
+      });
+    }
+    if (url === `live/delta/${nowSec - 5}.json`) {
+      return jsonResponse({ from: nowSec - 5, up: [['KA01-2', '500D']] });
+    }
+    return jsonResponse({}, 404);
+  });
+
+  const feed = BUSDELTA.feed('live/vehicles.json');
+  const first = await feed.get();
+  assert.equal(first.v.length, 1);
+
+  const second = await feed.get();
+  assert.equal(fullCount, 2);
+  assert.equal(second.t, nowSec - 5);
+});
+
