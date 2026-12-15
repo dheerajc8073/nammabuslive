@@ -17,6 +17,8 @@ test('COACH.of maps BMTC fleet flags to expected liveries', () => {
   assert.equal(COACH.of('Va'), 'vajra');
   assert.equal(COACH.of('G'), 'sarige');
   assert.equal(COACH.of(''), 'sarige');
+  assert.equal(COACH.of(123), 'sarige');
+  assert.equal(COACH.of(null), 'sarige');
   assert.equal(COACH.L.astra.ev, 1);
   assert.equal(COACH.L.vayu.ac, 1);
 });

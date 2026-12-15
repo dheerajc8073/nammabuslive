@@ -34,6 +34,7 @@ test('BMTC_VEHICLES.classifyRow classifies electric, airport AC, backend overrid
   assert.equal(V.classifyRow(['KA51AH1234', '335E', 0, 0, 0, 0, 'e']).catId, 'electric');
   assert.equal(V.classifyRow(['KA01AR5555', 'KIA-9', 0, 0, 0, 0, 'a']).catId, 'vayu_vajra');
   assert.equal(V.classifyRow(['KA01AR5556', 'BMTC', 0, 0, 0, 0, '']).catId, 'unclassified');
+  assert.equal(V.classifyRow(['KA01AR5557', 'BMTC', 0, 0, 0, 0, '', [], 'KIA-7A']).catId, 'vayu_vajra');
 
   const backendRow = ['KA01AR9999', '335E', 0, 0, 0, 0, '', [], '335E', 'vajra', 'vajra-volvo', 'HIGH'];
   const backendRes = V.classifyRow(backendRow);
