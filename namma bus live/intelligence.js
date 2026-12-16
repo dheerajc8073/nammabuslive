@@ -145,24 +145,45 @@
       cachedSummary = sumRes;
       cachedUsage = usageRes;
 
+      const num = v => {
+        const n = Number(v);
+        return Number.isFinite(n) ? Math.max(0, n) : 0;
+      };
+      const total = num(sumRes?.total_active_vehicles);
+      const liveVehicles = num(sumRes?.live_vehicles);
+      const staleVehicles = num(sumRes?.stale_vehicles);
+      const classifiedCount = num(sumRes?.classified_count);
+      const unclassifiedCount = num(sumRes?.unclassified_count);
+      const pendingReviewCount = num(sumRes?.pending_review_count);
+      const gpsHealth = sumRes?.gps_health && typeof sumRes.gps_health === 'object' ? sumRes.gps_health : {};
+      const validCoords = num(gpsHealth.valid_coordinates);
+      const outOfBoundsCoords = num(gpsHealth.out_of_bounds);
+      const remainingToday = num(usageRes?.remaining_today);
+      const dailyLimit = num(usageRes?.daily_limit);
+      const cacheHitRatio = Number.isFinite(Number(usageRes?.cache_hit_ratio)) ? Math.max(0, Number(usageRes.cache_hit_ratio)) : 0;
+
       if (aiReviewBadge) {
-        aiReviewBadge.textContent = sumRes.pending_review_count || 0;
+        aiReviewBadge.textContent = pendingReviewCount;
       }
 
-      const total = sumRes.total_active_vehicles || 0;
-      const classPct = total ? Math.round((sumRes.classified_count / total) * 100) : 0;
-      const unclassPct = total ? Math.round((sumRes.unclassified_count / total) * 100) : 0;
+      const classPct = total ? Math.round((classifiedCount / total) * 100) : 0;
+      const unclassPct = total ? Math.round((unclassifiedCount / total) * 100) : 0;
+      const breakdown =
+        sumRes && typeof sumRes.category_breakdown === 'object' && sumRes.category_breakdown
+          ? sumRes.category_breakdown
+          : {};
 
       // 13 Category Progress Bars
       let catBarsHTML = '';
       BMTC_CATEGORIES_LIST.forEach(cat => {
-        const count = sumRes.category_breakdown[cat.id] || 0;
+        const count = num(breakdown[cat.id]);
         const pct = total ? Math.round((count / total) * 100) : 0;
-        const barWidth = count > 0 ? Math.max(2, pct) : 0;
+        const barWidth = count > 0 ? Math.max(2, Math.min(100, pct)) : 0;
+        const safeCatName = escHtml(cat.name);
         catBarsHTML += `
           <div class="ai-cat-row">
             <span class="ai-cat-dot" style="background:${cat.col}"></span>
-            <span class="ai-cat-name" title="${cat.name}">${cat.name}</span>
+            <span class="ai-cat-name" title="${safeCatName}">${safeCatName}</span>
             <div class="ai-cat-bar-bg">
               <div class="ai-cat-bar-fill" style="width:${barWidth}%;background:${cat.col}"></div>
             </div>
@@ -200,27 +221,27 @@
           </div>
           <div class="ai-stat-card card-green">
             <span class="ai-stat-lbl">Live Fixes</span>
-            <span class="ai-stat-num" style="color:#4ade80;">${sumRes.live_vehicles.toLocaleString()}</span>
+            <span class="ai-stat-num" style="color:#4ade80;">${liveVehicles.toLocaleString()}</span>
             <span class="ai-stat-sub">&lt; 90s freshness</span>
           </div>
           <div class="ai-stat-card card-amber">
             <span class="ai-stat-lbl">Stale Fixes</span>
-            <span class="ai-stat-num" style="color:#fbbf24;">${sumRes.stale_vehicles.toLocaleString()}</span>
+            <span class="ai-stat-num" style="color:#fbbf24;">${staleVehicles.toLocaleString()}</span>
             <span class="ai-stat-sub">90s - 10m delayed</span>
           </div>
           <div class="ai-stat-card card-blue">
             <span class="ai-stat-lbl">Classified Fleet</span>
-            <span class="ai-stat-num" style="color:#60a5fa;">${sumRes.classified_count.toLocaleString()}</span>
+            <span class="ai-stat-num" style="color:#60a5fa;">${classifiedCount.toLocaleString()}</span>
             <span class="ai-stat-sub">${classPct}% matched</span>
           </div>
           <div class="ai-stat-card card-slate">
             <span class="ai-stat-lbl">Unclassified</span>
-            <span class="ai-stat-num" style="color:#94a3b8;">${sumRes.unclassified_count.toLocaleString()}</span>
+            <span class="ai-stat-num" style="color:#94a3b8;">${unclassifiedCount.toLocaleString()}</span>
             <span class="ai-stat-sub">${unclassPct}% schedule link</span>
           </div>
           <div class="ai-stat-card card-purple">
             <span class="ai-stat-lbl">Review Queue</span>
-            <span class="ai-stat-num" style="color:#c084fc;">${sumRes.pending_review_count.toLocaleString()}</span>
+            <span class="ai-stat-num" style="color:#c084fc;">${pendingReviewCount.toLocaleString()}</span>
             <span class="ai-stat-sub">Requires verification</span>
           </div>
         </div>
@@ -243,11 +264,11 @@
           <div style="font-size:11px;color:#cbd5e1;line-height:1.6;">
             <div style="display:flex;align-items:center;gap:6px;">
               <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#4ade80" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>
-              <span><b>${sumRes.gps_health.valid_coordinates}</b> coordinates verified within Bengaluru metropolitan bounds</span>
+              <span><b>${validCoords}</b> coordinates verified within Bengaluru metropolitan bounds</span>
             </div>
             <div style="display:flex;align-items:center;gap:6px;">
               <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#fbbf24" stroke-width="2.5"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
-              <span><b>${sumRes.gps_health.out_of_bounds}</b> out-of-bounds coordinate anomalies detected</span>
+              <span><b>${outOfBoundsCoords}</b> out-of-bounds coordinate anomalies detected</span>
             </div>
             <div style="margin-top:4px;padding:6px 8px;background:rgba(15,23,42,0.6);border-radius:6px;border-left:2px solid #38bdf8;font-size:10.5px;color:#94a3b8;">
               Diagnosis: Unclassified telemetry is caused by empty GTFS-RT trip descriptors (<code>trip: {}</code>) in incoming provider batches.
@@ -262,9 +283,9 @@
             <span style="font-size:9.5px;font-weight:800;background:rgba(74,222,128,0.15);color:#4ade80;padding:2px 6px;border-radius:4px;">ACTIVE</span>
           </div>
           <div style="font-size:11px;color:#cbd5e1;line-height:1.5;">
-            <div>Primary Model: <code style="color:#38bdf8;">${escHtml(usageRes.model || 'openrouter/free')}</code></div>
-            <div>Daily Free Quota: <b>${usageRes.remaining_today}</b> of ${usageRes.daily_limit} requests remaining</div>
-            <div>Cache Hit Efficiency: <b style="color:#4ade80;">${Math.round((usageRes.cache_hit_ratio || 0) * 100)}%</b> instant response</div>
+            <div>Primary Model: <code style="color:#38bdf8;">${escHtml(usageRes?.model || 'openrouter/free')}</code></div>
+            <div>Daily Free Quota: <b>${remainingToday}</b> of ${dailyLimit} requests remaining</div>
+            <div>Cache Hit Efficiency: <b style="color:#4ade80;">${Math.round(cacheHitRatio * 100)}%</b> instant response</div>
           </div>
         </div>
 
@@ -272,12 +293,12 @@
         <div class="ai-cat-card">
           <div class="ai-card-title">
             <span>Pending Review Candidates</span>
-            <span style="font-size:10.5px;color:#c084fc;cursor:pointer;" data-action="switch-sub" data-target="review">View All (${sumRes.pending_review_count}) &rarr;</span>
+            <span style="font-size:10.5px;color:#c084fc;cursor:pointer;" data-action="switch-sub" data-target="review">View All (${pendingReviewCount}) &rarr;</span>
           </div>
           ${queuePreviewHTML}
-          ${sumRes.pending_review_count > 0 ? `
+          ${pendingReviewCount > 0 ? `
             <button class="ai-btn-sm ai-btn-inspect" data-action="switch-sub" data-target="review" style="width:100%;margin-top:4px;padding:8px;">
-              Open Full Review Queue (${sumRes.pending_review_count} vehicles) &rarr;
+              Open Full Review Queue (${pendingReviewCount} vehicles) &rarr;
             </button>
           ` : ''}
         </div>

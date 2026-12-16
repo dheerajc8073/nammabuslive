@@ -99,3 +99,47 @@ test('intelligence.js quota tab guards daily_limit = 0 without NaN', async () =>
   assert.ok(!els['ai-content'].innerHTML.includes('NaN'));
   assert.match(els['ai-content'].innerHTML, /width:0%/);
 });
+
+test('intelligence.js overview tab handles missing category_breakdown and non-positive totals safely', async () => {
+  const ids = [
+    'tab-search', 'tab-plan', 'tab-ai', 'ai-fab', 'search-view', 'plan-view',
+    'ai-view', 'results', 'plan-results', 'ai-content', 'ai-subtabs', 'ai-review-badge',
+  ];
+  const els = Object.fromEntries(ids.map((id) => [id, makeEl(id)]));
+  const context = {
+    window: {},
+    document: {
+      getElementById: (id) => els[id] || null,
+      querySelectorAll: () => [],
+      addEventListener: () => {},
+      body: makeEl('body'),
+    },
+    fetch: (url) => {
+      if (url === '/api/ai/vehicles/summary') {
+        return Promise.resolve({
+          ok: true,
+          json: () => Promise.resolve({
+            total_active_vehicles: -5,
+            classified_count: 1,
+            unclassified_count: 0,
+            category_breakdown: null,
+          }),
+        });
+      }
+      if (url === '/api/ai/usage') {
+        return Promise.resolve({ ok: true, json: () => Promise.resolve({ requests_today: 0, daily_limit: 100 }) });
+      }
+      return Promise.resolve({ ok: true, json: () => Promise.resolve({ items: [] }) });
+    },
+    setTimeout: () => 0,
+    clearTimeout: () => {},
+    console,
+  };
+
+  vm.runInNewContext(intelSource, context);
+  context.window.NammaAI.activateAiTab('overview');
+  await new Promise((r) => setTimeout(r, 20));
+
+  assert.ok(!els['ai-content'].innerHTML.includes('NaN'));
+  assert.match(els['ai-content'].innerHTML, /Regular/);
+});
