@@ -100,7 +100,7 @@
     const cityLbl = card.querySelector('#tr-city-lbl');
     if (cityLbl) cityLbl.textContent = mode === 'now' ? 'City median, last hour' : `City median at ${hh(hour)}`;
     const cityVal = card.querySelector('#tr-city-val');
-    if (cityVal) cityVal.textContent = citySpeed != null ? `${citySpeed} km/h` : '—';
+    if (cityVal) cityVal.textContent = Number.isFinite(citySpeed) ? `${citySpeed} km/h` : '—';
     const segCount = card.querySelector('#tr-seg-count');
     if (segCount) segCount.textContent = `${mode === 'now' ? nNow : nH} road segments with buses${SPD ? '' : ' · loading…'}`;
   }
@@ -138,13 +138,15 @@
 
   function draw() {
     paintCard();
-    if (!on || !GEO || !SPD || !map.getSource('traffic')) return;
+    if (!on || !GEO || !Array.isArray(GEO.features) || !SPD || !SPD.s || !map.getSource('traffic')) return;
     const feats = [];
     for (const f of GEO.features) {
-      const r = SPD.s[f.properties.k]; if (!r) continue;
+      const key = f && f.properties && f.properties.k;
+      const r = key ? SPD.s[key] : null;
+      if (!Array.isArray(r)) continue;
       const v = mode === 'now' ? r[0] : r[2 + hour];
-      if (v < 0) continue;
-      feats.push({ type: 'Feature', geometry: f.geometry, properties: { k: f.properties.k, v } });
+      if (!Number.isFinite(v) || v < 0) continue;
+      feats.push({ type: 'Feature', geometry: f.geometry, properties: { k: key, v } });
     }
     map.getSource('traffic').setData({ type: 'FeatureCollection', features: feats });
   }
@@ -169,14 +171,19 @@
     paintCard();
   }
 
-  const btn = document.createElement('button');
-  btn.className = 'lyr' + (on ? ' on' : '');
-  btn.innerHTML = `${GAUGE}<span>Traffic (observed)</span>`;
   const lm = $('layer-menu');
+  if (!lm) return;
+  const btn = document.createElement('button');
+  btn.type = 'button';
+  btn.className = 'lyr' + (on ? ' on' : '');
+  btn.setAttribute('aria-pressed', String(on));
+  btn.innerHTML = `${GAUGE}<span>Traffic (observed)</span>`;
   lm.insertBefore(btn, lm.children[1] || null);
   btn.addEventListener('click', e => {
     e.stopPropagation();
-    on = !on; btn.classList.toggle('on', on);
+    on = !on;
+    btn.classList.toggle('on', on);
+    btn.setAttribute('aria-pressed', String(on));
     try { localStorage.setItem('mtcTraffic', on ? '1' : '0'); } catch (err) {}
     on ? start() : stop();
   });
