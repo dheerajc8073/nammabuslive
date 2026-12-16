@@ -272,8 +272,22 @@
     return `${h}:${m} ${ampm}`;
   }
 
+  function safeFinite(val, fallback = 0) {
+    const n = Number(val);
+    return Number.isFinite(n) ? Math.max(0, n) : fallback;
+  }
+
+  function safeRouteColor(rawColor) {
+    const candidate = typeof rawColor === 'string' ? rawColor.trim() : '';
+    return /^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/.test(candidate)
+      ? candidate
+      : '#2563eb';
+  }
+
   function renderItineraries(itineraries) {
     if (!itineraries || !itineraries.length) {
+      currentItineraries = [];
+      clearJourneyLayers();
       planResults.innerHTML = '<div class="hint">No journey alternatives found for the selected points and mode. Try selecting another transport mode or a nearby stop.</div>';
       return;
     }
@@ -290,7 +304,7 @@
     let hasRealtimeOverall = false;
 
     itineraries.forEach((it, idx) => {
-      const mins = Math.round(it.duration / 60);
+      const mins = Math.round(safeFinite(it.duration) / 60);
       const startTimeStr = it.departure_time_formatted || formatTime(it.start_time);
       const endTimeStr = it.arrival_time_formatted || formatTime(it.end_time);
 
@@ -300,9 +314,9 @@
       (it.legs || []).forEach((l, lIdx) => {
         if (lIdx > 0) legBadges += '<span class="leg-arrow">&rarr;</span>';
         if (l.mode === 'WALK') {
-          legBadges += `<span class="leg-badge" style="background:#64748b;color:#fff">🚶 ${Math.round(l.duration / 60)}m</span>`;
+          legBadges += `<span class="leg-badge" style="background:#64748b;color:#fff">🚶 ${Math.round(safeFinite(l.duration) / 60)}m</span>`;
         } else {
-          const color = escHtml(l.route ? l.route.color : '#2563eb');
+          const color = safeRouteColor(l.route && l.route.color);
           const name = escHtml(l.route ? l.route.short_name : l.mode);
           const icon = l.mode === 'SUBWAY' ? '🚇' : '🚌';
           const liveDot = (l.is_live && l.live_vehicle) ? '<span class="badge-dot" title="Live bus tracking active"></span>' : '';
@@ -310,8 +324,10 @@
         }
       });
 
-      const transfersTxt = it.transfers === 0 ? 'Direct route' : `${it.transfers} transfer${it.transfers > 1 ? 's' : ''}`;
-      const walkTxt = it.walk_distance > 0 ? `${Math.round(it.walk_distance)}m walking` : 'No walking';
+      const transfers = Math.floor(safeFinite(it.transfers));
+      const walkDist = Math.round(safeFinite(it.walk_distance));
+      const transfersTxt = transfers === 0 ? 'Direct route' : `${transfers} transfer${transfers > 1 ? 's' : ''}`;
+      const walkTxt = walkDist > 0 ? `${walkDist}m walking` : 'No walking';
 
       let rtStatusPill = '';
       if (it.data_freshness === 'LIVE') {
@@ -356,11 +372,11 @@
         if (sortKey === activeSort) return;
         activeSort = sortKey;
         if (sortKey === 'fewest_transfers') {
-          itineraries.sort((a, b) => (a.transfers - b.transfers) || (a.duration - b.duration));
+          itineraries.sort((a, b) => (safeFinite(a.transfers) - safeFinite(b.transfers)) || (safeFinite(a.duration) - safeFinite(b.duration)));
         } else if (sortKey === 'least_walking') {
-          itineraries.sort((a, b) => (a.walk_distance - b.walk_distance) || (a.duration - b.duration));
+          itineraries.sort((a, b) => (safeFinite(a.walk_distance) - safeFinite(b.walk_distance)) || (safeFinite(a.duration) - safeFinite(b.duration)));
         } else {
-          itineraries.sort((a, b) => (a.duration - b.duration) || (a.transfers - b.transfers));
+          itineraries.sort((a, b) => (safeFinite(a.duration) - safeFinite(b.duration)) || (safeFinite(a.transfers) - safeFinite(b.transfers)));
         }
         renderItineraries(itineraries);
       });
