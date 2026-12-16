@@ -12,12 +12,16 @@ function makeNode(tag) {
   const node = {
     tagName: tag.toUpperCase(),
     id: '',
+    type: '',
     className: '',
     textContent: '',
     value: '12',
     dataset: {},
     style: {},
+    attributes: {},
     children: [],
+    setAttribute: (k, v) => { node.attributes[k] = String(v); },
+    getAttribute: (k) => node.attributes[k] ?? null,
     classList: {
       add: (...c) => c.forEach(x => classes.add(x)),
       remove: (...c) => c.forEach(x => classes.delete(x)),
@@ -126,4 +130,8 @@ test('traffic.js preserves range input element across slider updates and avoids 
   // innerHTML must NOT be rebuilt when slider input fires
   assert.equal(card._innerSetCount, 1);
   assert.equal(card._queries['#tr-hour-lbl'].textContent, '08:00');
+
+  const btn = layerMenu.children[0];
+  assert.equal(btn.type, 'button');
+  assert.equal(btn.attributes['aria-pressed'], 'true');
 });
