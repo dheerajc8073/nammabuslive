@@ -23,16 +23,16 @@ const BUSDELTA = (() => {
     const dir = url.replace(/[^/]*$/, '') + 'delta/';
     const FULL_EVERY = opt.fullEvery || 30 * 60e3, STALE = opt.stale || 90;
     let deltaOk = false;              // has this server ever given us a delta? (no: it runs no delta service; plain polling)
-    let snap = null, list = null, idOf = null, rows = null, fullAt = 0, busy = null;
+    let snap = null, list = null, idCol = 0, idOf = null, rows = null, fullAt = 0, busy = null;
     const stats = { full: 0, deltas: 0, bytes: 0 };
     function adopt(j) {
       if (!j || typeof j !== 'object') throw new Error('invalid snapshot');
       list = Array.isArray(j.buses) && Array.isArray(j.cols) ? 'buses' : 'v';
       const idx = list === 'buses' ? j.cols.indexOf('id') : 0;
-      const i = idx >= 0 ? idx : 0;
-      idOf = r => String(r[i]);
+      idCol = idx >= 0 ? idx : 0;
+      idOf = r => String(r[idCol]);
       const items = Array.isArray(j[list]) ? j[list] : [];
-      rows = new Map(items.filter(r => Array.isArray(r) && r.length > i).map(r => [idOf(r), r]));
+      rows = new Map(items.filter(r => Array.isArray(r) && r.length > idCol && r[idCol] != null && r[idCol] !== '').map(r => [idOf(r), r]));
       snap = { ...j, [list]: [...rows.values()] };
       fullAt = Date.now();
     }
@@ -44,7 +44,9 @@ const BUSDELTA = (() => {
     }
     function apply(d) {
       for (const k of Array.isArray(d.rm) ? d.rm : []) rows.delete(String(k));
-      for (const r of Array.isArray(d.up) ? d.up : []) if (Array.isArray(r) && r.length > 0) rows.set(idOf(r), r);
+      for (const r of Array.isArray(d.up) ? d.up : []) {
+        if (Array.isArray(r) && r.length > idCol && r[idCol] != null && r[idCol] !== '') rows.set(idOf(r), r);
+      }
       const meta = d.meta && typeof d.meta === 'object' && !Array.isArray(d.meta) ? d.meta : {};
       snap = { ...(snap && snap.cols ? { cols: snap.cols } : {}), ...meta, t: d.t, [list]: [...rows.values()] };
       stats.deltas++;
