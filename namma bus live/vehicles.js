@@ -165,7 +165,7 @@ const BMTC_VEHICLES = (() => {
     }
 
     // 1. Direct authoritative classification from backend API (row[9], row[10], row[11])
-    if (row.length > 9 && row[9] && CATEGORIES[row[9]]) {
+    if (row.length > 9 && typeof row[9] === 'string' && Object.hasOwn(CATEGORIES, row[9])) {
       const catId = row[9];
       const modelId = (row.length > 10 && row[10]) ? row[10] : CATEGORIES[catId].modelId;
       const confidence = (row.length > 11 && row[11]) ? row[11] : (catId === 'unclassified' ? 'UNKNOWN' : 'HIGH');
@@ -263,7 +263,7 @@ const BMTC_VEHICLES = (() => {
   }
 
   function getCategory(catId) {
-    return CATEGORIES[catId] || CATEGORIES.unclassified;
+    return typeof catId === 'string' && Object.hasOwn(CATEGORIES, catId) ? CATEGORIES[catId] : CATEGORIES.unclassified;
   }
 
   function getAllCategories() {
@@ -271,7 +271,7 @@ const BMTC_VEHICLES = (() => {
   }
 
   function isCategoryVerified(catId) {
-    return catId !== 'unclassified';
+    return typeof catId === 'string' && Object.hasOwn(CATEGORIES, catId) && catId !== 'unclassified';
   }
 
   return {

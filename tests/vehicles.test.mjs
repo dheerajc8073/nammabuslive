@@ -41,3 +41,16 @@ test('BMTC_VEHICLES.classifyRow classifies electric, airport AC, backend overrid
   assert.equal(backendRes.catId, 'vajra');
   assert.equal(backendRes.source, 'backend_api');
 });
+
+test('BMTC_VEHICLES rejects prototype keys and unknown categories in helpers', () => {
+  const V = loadVehicles();
+  const protoRow = ['KA01AR1111', '335E', 0, 0, 0, 0, '', [], '335E', 'constructor'];
+  const protoRes = V.classifyRow(protoRow);
+  assert.equal(protoRes.catId, 'regular');
+  assert.equal(protoRes.source, 'service_schedule_gtfs');
+
+  assert.equal(V.getCategory('toString').id, 'unclassified');
+  assert.equal(V.isCategoryVerified('nonexistent'), false);
+  assert.equal(V.isCategoryVerified('unclassified'), false);
+  assert.equal(V.isCategoryVerified('electric'), true);
+});
