@@ -71,3 +71,12 @@ test('BUSMAP.escHtml and BUSMAP.railHTML escape special HTML characters', () => 
   assert.match(html, /&lt;img src=x onerror=alert\(1\)&gt;/);
   assert.match(html, /&lt;b&gt;Note&lt;\/b&gt;/);
 });
+
+test('BUSMAP.dayShape, hoursClock, and busScale guard non-finite and short inputs', () => {
+  const BUSMAP = loadBusmap();
+  assert.equal(BUSMAP.busScale(Number.NaN), BUSMAP.BUS_SIZE[0][1]);
+  assert.equal(BUSMAP.dayShape([Number.NaN, 10, 10]), 'Early morning only');
+  const html = BUSMAP.hoursClock([Number.NaN, -5, 4], { lat: 'bad', lon: null, place: '<City>' });
+  assert.ok(!html.includes('NaN'));
+  assert.match(html, /&lt;City&gt; today/);
+});
