@@ -134,3 +134,30 @@ test('BUSDELTA.feed falls back to full fetch when delta misses t or has non-arra
   assert.equal(second.t, nowSec - 5);
 });
 
+test('BUSDELTA.feed ignores delta updates shorter than idCol or with empty ids', async () => {
+  const nowSec = Math.floor(1_700_000_000_000 / 1000);
+  const BUSDELTA = loadBusDelta((url) => {
+    if (url.startsWith('live/vehicles.json')) {
+      return jsonResponse({
+        t: nowSec - 5,
+        cols: ['route', 'id', 'lat'],
+        buses: [['335E', 'KA01-1', 12.97]],
+      });
+    }
+    if (url === `live/delta/${nowSec - 5}.json`) {
+      return jsonResponse({
+        from: nowSec - 5,
+        t: nowSec - 2,
+        up: [['ONLY_ROUTE'], ['335E', '', 12.99], ['500D', 'KA01-2', 12.91]],
+      });
+    }
+    return jsonResponse({}, 404);
+  });
+
+  const feed = BUSDELTA.feed('live/vehicles.json');
+  await feed.get();
+  const updated = await feed.get();
+  assert.equal(updated.buses.length, 2);
+  assert.deepEqual(Array.from(updated.buses, (r) => r[1]), ['KA01-1', 'KA01-2']);
+});
+
