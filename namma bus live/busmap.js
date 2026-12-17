@@ -25,7 +25,7 @@ const BUSMAP = (() => {
      screen px wide on every network. Linear between the stops. */
   const BUS_SIZE = [[9, 0.16], [12, 0.22], [14, 0.38], [16, 0.62], [18, 1.0]];
   const lerp = (z, pts) => {
-    if (z <= pts[0][0]) return pts[0][1];
+    if (!Number.isFinite(z) || z <= pts[0][0]) return pts[0][1];
     for (let i = 1; i < pts.length; i++) if (z <= pts[i][0]) { const [z0, a] = pts[i - 1], [z1, b] = pts[i]; return a + (b - a) * (z - z0) / (z1 - z0); }
     return pts[pts.length - 1][1];
   };
@@ -298,12 +298,18 @@ const BUSMAP = (() => {
       + (left ? `<div class="tmsg" style="padding:10px 2px">${left} stop${left === 1 ? '' : 's'} on the return leg have no counterpart here — the two directions do not use identical stops.</div>` : '');
   }
 
+  const cleanHours = h => Array.from({ length: 24 }, (_, i) => {
+    const v = Array.isArray(h) ? Number(h[i]) : 0;
+    return Number.isFinite(v) && v > 0 ? v : 0;
+  });
+
   /* When a working runs tells you what it is for: a depot run, a peak-only service. */
   function dayShape(h) {
     if (!Array.isArray(h) || !h.length) return '';
-    const total = h.reduce((a, b) => a + b, 0);
+    const hrs = cleanHours(h);
+    const total = hrs.reduce((a, b) => a + b, 0);
     if (!total) return '';
-    const share = (a, b) => h.slice(a, b).reduce((x, y) => x + y, 0) / total;
+    const share = (a, b) => hrs.slice(a, b).reduce((x, y) => x + y, 0) / total;
     const early = share(0, 8), late = share(19, 24), mid = share(10, 16);
     if (early >= 0.9) return 'Early morning only';
     if (late >= 0.9) return 'Late evening only';
@@ -337,8 +343,11 @@ const BUSMAP = (() => {
      for the part of the hour the sun is up at o.lat/o.lon today and blue for the rest. */
   let dnSeq = 0;
   function hoursClock(h, o = {}) {
-    const lat = o.lat != null ? o.lat : 28.6139, lon = o.lon != null ? o.lon : 77.2090, place = o.place || 'Delhi';
-    const tot = h.reduce((a, b) => a + b, 0), max = Math.max(...h, 1);
+    const lat = Number.isFinite(Number(o.lat)) ? Number(o.lat) : 28.6139;
+    const lon = Number.isFinite(Number(o.lon)) ? Number(o.lon) : 77.2090;
+    const place = o.place || 'Delhi';
+    const hrs = cleanHours(h);
+    const tot = hrs.reduce((a, b) => a + b, 0), max = Math.max(...hrs, 1);
     const id = 'dn' + (++dnSeq);
     const cx = 100, cy = 100, R = 74, r0 = 24;
     const pol = (pos, r) => { const a = pos / 24 * 2 * Math.PI - Math.PI / 2; return [(cx + r * Math.cos(a)).toFixed(2), (cy + r * Math.sin(a)).toFixed(2)]; };
@@ -350,7 +359,7 @@ const BUSMAP = (() => {
     };
     const [rise, set] = sunHours(lat, lon);
     const wedges = Array.from({ length: 24 }, (_, hr) => {
-      const n = h[hr] || 0, pos = posOf(hr), r1 = n ? rad(n) : r0 + 2;
+      const n = hrs[hr] || 0, pos = posOf(hr), r1 = n ? rad(n) : r0 + 2;
       const hh = String(hr).padStart(2, '0');
       const tip = `<title>${hh}:00–${String((hr + 1) % 24).padStart(2, '0')}:00 — ${n} departure${n === 1 ? '' : 's'}</title>`;
       const a = Math.max(hr, rise), b = Math.min(hr + 1, set), at = x => pos + .06 + .88 * (x - hr);
@@ -374,7 +383,7 @@ const BUSMAP = (() => {
       + `<radialGradient id="${id}m" cx="40%" cy="38%" r="65%"><stop offset="0" stop-color="#eef0ff"/><stop offset=".6" stop-color="#b9bdf2"/><stop offset="1" stop-color="#7f86d8" stop-opacity=".25"/></radialGradient>`
       + `<mask id="${id}k"><rect width="200" height="200" fill="#fff"/><circle cx="${cx - R * .3 + R * .2}" cy="${cy - R * .12}" r="${R * .38}" fill="#000"/></mask>`
       + `<clipPath id="${id}r"><rect x="${cx}" y="0" width="${cx}" height="200"/></clipPath><clipPath id="${id}l"><rect x="0" y="0" width="${cx}" height="200"/></clipPath></defs>`;
-    const dayN = h.reduce((a, n, hr) => a + (hr >= 6 && hr < 18 ? n : 0), 0), nightN = tot - dayN;
+    const dayN = hrs.reduce((a, n, hr) => a + (hr >= 6 && hr < 18 ? n : 0), 0), nightN = tot - dayN;
     const pct = n => tot ? ` · ${Math.round(100 * n / tot)}%` : '';
     const svg = `<svg viewBox="0 0 200 200" role="img" aria-label="Departures by hour, day on the right and night on the left">${defs}`
       + `<g filter="url(#${id}f)" opacity=".45"><g clip-path="url(#${id}r)">${sun}</g><g clip-path="url(#${id}l)">${moon}</g></g>`
@@ -385,7 +394,7 @@ const BUSMAP = (() => {
       + `<svg x="${cx + 3}" y="${cy - 7}" width="14" height="14" viewBox="0 0 24 24" class="dn-ic day">${SUN_ICON}</svg>`
       + `<svg x="${cx - 17}" y="${cy - 7}" width="14" height="14" viewBox="0 0 24 24" class="dn-ic night">${MOON_ICON}</svg>`
       + `</svg>`;
-    const peak = h.indexOf(max);
+    const peak = hrs.indexOf(max);
     return `<div class="dnclock"><div class="dn1">${svg}</div>`
       + `<div class="dn-caps"><div class="dn-cap night"><b>Night</b> 6 pm – 6 am<span>${nightN} trip${nightN === 1 ? '' : 's'}${pct(nightN)}</span></div>`
       + `<div class="dn-cap day"><b>Day</b> 6 am – 6 pm<span>${dayN} trip${dayN === 1 ? '' : 's'}${pct(dayN)}</span></div></div></div>`
