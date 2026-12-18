@@ -80,3 +80,38 @@ test('BUSMAP.dayShape, hoursClock, and busScale guard non-finite and short input
   assert.ok(!html.includes('NaN'));
   assert.match(html, /&lt;City&gt; today/);
 });
+
+test('BUSMAP.pinEl guards non-finite and negative scale values without NaN SVG dimensions', () => {
+  let createdHtml = '';
+  const context = {
+    window: { innerWidth: 1280, devicePixelRatio: 1 },
+    document: {
+      getElementById: () => null,
+      createElement: () => ({
+        className: '',
+        set innerHTML(v) { createdHtml = v; },
+        get innerHTML() { return createdHtml; },
+      }),
+      body: { classList: { contains: () => false, toggle: () => {} } },
+    },
+    navigator: { userAgent: 'Mozilla/5.0', hardwareConcurrency: 8 },
+    location: { search: '' },
+    matchMedia: () => ({ matches: false }),
+    localStorage: { getItem: () => null, setItem: () => {} },
+    fetch: () => Promise.resolve({ ok: false }),
+    URLSearchParams,
+    Map,
+    Set,
+    Date,
+    Math,
+  };
+  vm.runInNewContext(`${busmapSource}\nthis.BUSMAP = BUSMAP;`, context);
+  const BUSMAP = context.BUSMAP;
+
+  for (const badScale of [Number.NaN, -2, 0, Number.POSITIVE_INFINITY]) {
+    createdHtml = '';
+    BUSMAP.pinEl('#2563eb', badScale);
+    assert.ok(!createdHtml.includes('NaN'));
+    assert.match(createdHtml, /width="26"\s+height="32"/);
+  }
+});
