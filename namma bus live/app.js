@@ -14,7 +14,7 @@ const dataJoin = name => { const p = PRE[name]; if (p) { delete PRE[name]; retur
 const $ = id => document.getElementById(id);
 const parseRoutes = v => (Array.isArray(v) ? v
   : (() => { try { const j = JSON.parse(v); if (Array.isArray(j)) return j; } catch (e) {} return String(v || '').replace(/[[\]"']/g, '').split(',').map(s => s.trim()).filter(Boolean); })()
-  ).map(String).map(s => s.trim()).filter(Boolean);
+  ).filter(x => x !== null && x !== undefined).map(String).map(s => s.trim()).filter(Boolean);
 
 /* route colours, the map pin and the padding that keeps a traced route clear of
    the cards are shared by every bus map: ../assets/busmap/busmap.js */
