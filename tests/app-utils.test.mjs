@@ -82,6 +82,8 @@ test('app.js parseRoutes parses JSON arrays and comma-delimited strings', () => 
   assert.deepEqual(Array.from(parseRoutes('["335E", "500-D"]')), ['335E', '500-D']);
   assert.deepEqual(Array.from(parseRoutes('KIA-9, MF-1, 335E')), ['KIA-9', 'MF-1', '335E']);
   assert.deepEqual(Array.from(parseRoutes(['500-D', ' '])), ['500-D']);
+  assert.deepEqual(Array.from(parseRoutes([null, undefined, ' 335E ', ''])), ['335E']);
+  assert.deepEqual(Array.from(parseRoutes('[null, "KIA-9", null]')), ['KIA-9']);
 });
 
 test('app.js BMTC_FAM maps route numbers to service families', () => {
