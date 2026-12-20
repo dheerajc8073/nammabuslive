@@ -102,4 +102,6 @@ test('app.js tagHTML and safeHref sanitize special characters and unsafe URLs', 
   assert.match(tag, /&lt;335E&gt;<span class="vsuffix">\(2\)<\/span>/);
   assert.equal(safeHref('https://bmtc.example.com/info?a=1&b=2'), 'https://bmtc.example.com/info?a=1&amp;b=2');
   assert.equal(safeHref('javascript:alert(1)'), '');
+  assert.equal(safeHref('https://user:pass@evil.example/'), '');
+  assert.equal(safeHref('https://bmtc.example.com/path with spaces'), '');
 });

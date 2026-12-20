@@ -20,7 +20,10 @@ const parseRoutes = v => (Array.isArray(v) ? v
    the cards are shared by every bus map: ../assets/busmap/busmap.js */
 const { fitPad, hashColor, pinEl } = BUSMAP;
 const escHtml = BUSMAP.escHtml || (s => String(s ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch])));
-const safeHref = u => /^https?:\/\//i.test(String(u || '').trim()) ? escHtml(String(u).trim()) : '';
+const safeHref = u => {
+  const s = String(u || '').trim();
+  return /^https?:\/\/[^/\s?#"'<>@\\]+(?:[/?#][^\s"'<>\\]*)?$/i.test(s) ? escHtml(s) : '';
+};
 /* BMTC's service families, read from the route number (BMTC's own naming). The first match wins. */
 const BMTC_FAM = (() => {
   const F = [
