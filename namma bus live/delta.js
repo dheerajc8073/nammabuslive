@@ -20,7 +20,7 @@ const BUSDELTA = (() => {
       .finally(() => tm && clearTimeout(tm));
   };
   function feed(url, opt = {}) {
-    const dir = url.replace(/[^/]*$/, '') + 'delta/';
+    const dir = url.split(/[?#]/, 1)[0].replace(/[^/]*$/, '') + 'delta/';
     const FULL_EVERY = opt.fullEvery || 30 * 60e3, STALE = opt.stale || 90;
     let deltaOk = false;              // has this server ever given us a delta? (no: it runs no delta service; plain polling)
     let snap = null, list = null, idCol = 0, idOf = null, rows = null, fullAt = 0, busy = null;
@@ -37,8 +37,11 @@ const BUSDELTA = (() => {
       fullAt = Date.now();
     }
     async function full() {
-      const sep = url.includes('?') ? '&' : '?';
-      const j = await getJSON(`${url}${sep}t=${Date.now()}`);
+      const hashIdx = url.indexOf('#');
+      const base = hashIdx >= 0 ? url.slice(0, hashIdx) : url;
+      const hash = hashIdx >= 0 ? url.slice(hashIdx) : '';
+      const sep = base.includes('?') ? '&' : '?';
+      const j = await getJSON(`${base}${sep}t=${Date.now()}${hash}`);
       adopt(j); stats.full++;
       return snap;
     }
@@ -56,9 +59,11 @@ const BUSDELTA = (() => {
       try {
         for (let n = 0; n < 20; n++) {
           let d;
-          try { d = await getJSON(`${dir}${snap.t}.json`); }
+          try { d = await getJSON(`${dir}${encodeURIComponent(String(snap.t))}.json`); }
           catch (e) { if (e.status === 404) break; throw e; }
-          if (!d || d.from !== snap.t || (typeof d.t !== 'number' && typeof d.t !== 'string') || d.t === '') {
+          const validNumT = typeof d?.t === 'number' && Number.isFinite(d.t);
+          const validStrT = typeof d?.t === 'string' && d.t !== '';
+          if (!d || typeof d !== 'object' || d.from !== snap.t || (!validNumT && !validStrT)) {
             throw new Error('delta out of step');
           }
           apply(d); deltaOk = true;

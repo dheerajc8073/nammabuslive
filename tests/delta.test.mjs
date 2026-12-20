@@ -161,3 +161,27 @@ test('BUSDELTA.feed ignores delta updates shorter than idCol or with empty ids',
   assert.deepEqual(Array.from(updated.buses, (r) => r[1]), ['KA01-1', 'KA01-2']);
 });
 
+test('BUSDELTA.feed derives delta path before query/hash and rejects non-finite delta.t', async () => {
+  const nowSec = Math.floor(1_700_000_000_000 / 1000);
+  const calls = [];
+  let stepCount = 0;
+  const BUSDELTA = loadBusDelta((url) => {
+    calls.push(url);
+    if (url.startsWith('live/vehicles.json?next=/a/b')) {
+      return jsonResponse({ t: nowSec - 3, v: [['KA01-1', '335E']] });
+    }
+    if (url === `live/delta/${nowSec - 3}.json` && stepCount++ === 0) {
+      return jsonResponse({ from: nowSec - 3, t: Number.NaN, up: [] });
+    }
+    return jsonResponse({}, 404);
+  });
+
+  const feed = BUSDELTA.feed('live/vehicles.json?next=/a/b#frag');
+  await feed.get();
+  const after = await feed.get();
+  assert.match(calls[0], /^live\/vehicles\.json\?next=\/a\/b&t=\d+#frag$/);
+  assert.equal(calls[1], `live/delta/${nowSec - 3}.json`);
+  assert.equal(after.t, nowSec - 3);
+  assert.equal(feed.stats.full, 2);
+});
+
