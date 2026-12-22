@@ -12,6 +12,7 @@
   let activeSort = 'fastest';
   let journeyMarkers = [];
   let currentItineraries = [];
+  let planRequestSeq = 0;
 
   const tabSearch = document.getElementById('tab-search');
   const tabPlan = document.getElementById('tab-plan');
@@ -37,6 +38,7 @@
 
   // 1. Tab Switching
   tabSearch.addEventListener('click', () => {
+    planRequestSeq++;
     tabSearch.classList.add('active');
     tabPlan.classList.remove('active');
     if (tabAi) tabAi.classList.remove('active');
@@ -188,10 +190,12 @@
     const toText = inputTo.value.trim();
 
     if (!fromText || !toText) {
+      planRequestSeq++;
       planResults.innerHTML = '<div class="hint" style="color:var(--red)">Please enter both origin and destination.</div>';
       return;
     }
 
+    const reqId = ++planRequestSeq;
     planResults.innerHTML = '<div class="hint" style="text-align:center;padding:24px 0">Searching optimal BMTC & Metro routes via OTP2...</div>';
 
     // Prepare payload
@@ -204,14 +208,17 @@
     } else {
       try {
         const rF = await fetch(`/api/v1/journey/stops?q=${encodeURIComponent(fromText)}&mode=${encodeURIComponent(activeMode)}&limit=1`);
+        if (reqId !== planRequestSeq) return;
         if (rF.ok) {
           const stopsF = await rF.json();
+          if (reqId !== planRequestSeq) return;
           if (stopsF && stopsF.length) {
             selectedFrom = stopsF[0];
             payload.from_stop_id = selectedFrom.gtfs_id;
           }
         }
       } catch (e) {}
+      if (reqId !== planRequestSeq) return;
       if (!payload.from_stop_id) payload.from_place = fromText;
     }
 
@@ -220,14 +227,17 @@
     } else {
       try {
         const rT = await fetch(`/api/v1/journey/stops?q=${encodeURIComponent(toText)}&mode=${encodeURIComponent(activeMode)}&limit=1`);
+        if (reqId !== planRequestSeq) return;
         if (rT.ok) {
           const stopsT = await rT.json();
+          if (reqId !== planRequestSeq) return;
           if (stopsT && stopsT.length) {
             selectedTo = stopsT[0];
             payload.to_stop_id = selectedTo.gtfs_id;
           }
         }
       } catch (e) {}
+      if (reqId !== planRequestSeq) return;
       if (!payload.to_stop_id) payload.to_place = toText;
     }
 
@@ -245,17 +255,21 @@
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload)
       });
+      if (reqId !== planRequestSeq) return;
 
       if (!resp.ok) {
         const err = await resp.json().catch(() => ({}));
+        if (reqId !== planRequestSeq) return;
         planResults.innerHTML = `<div class="hint" style="color:var(--red)"><b>Planning Error:</b> ${escHtml(err.detail || 'Service unavailable')}</div>`;
         return;
       }
 
       const data = await resp.json();
+      if (reqId !== planRequestSeq) return;
       currentItineraries = data.itineraries || [];
       renderItineraries(currentItineraries);
     } catch (err) {
+      if (reqId !== planRequestSeq) return;
       console.error('Planning fetch failed:', err);
       planResults.innerHTML = '<div class="hint" style="color:var(--red)">Failed to contact journey planning service.</div>';
     }
@@ -263,7 +277,9 @@
 
   // 5. Render Itinerary List
   function formatTime(epochMs) {
-    const d = new Date(epochMs);
+    const ms = Number(epochMs);
+    if (!Number.isFinite(ms)) return '—';
+    const d = new Date(ms);
     let h = d.getHours();
     let m = d.getMinutes();
     const ampm = h >= 12 ? 'pm' : 'am';
@@ -454,13 +470,18 @@
     ensureJourneySource();
     clearJourneyLayers();
 
+    const legs = Array.isArray(itinerary.legs) ? itinerary.legs : [];
     const features = [];
     const bounds = new maplibregl.LngLatBounds();
     let hasCoords = false;
+    const isValidPt = pt => Array.isArray(pt) && pt.length >= 2 && Number.isFinite(Number(pt[0])) && Number.isFinite(Number(pt[1]));
+    const hasCoord = p => p && Number.isFinite(Number(p.lat)) && Number.isFinite(Number(p.lon));
 
-    itinerary.legs.forEach((leg, lIdx) => {
-      const color = leg.mode === 'WALK' ? '#64748b' : (leg.route ? leg.route.color : '#2563eb');
-      const coords = leg.coordinates || [];
+    legs.forEach((leg, lIdx) => {
+      if (!leg) return;
+      const color = leg.mode === 'WALK' ? '#64748b' : safeRouteColor(leg.route && leg.route.color);
+      const rawCoords = Array.isArray(leg.coordinates) ? leg.coordinates : [];
+      const coords = rawCoords.filter(isValidPt).map(pt => [Number(pt[0]), Number(pt[1])]);
 
       if (coords.length >= 2) {
         hasCoords = true;
@@ -480,24 +501,28 @@
       }
 
       // Add pins for origin, destination and transfers
-      if (lIdx === 0 && leg.from_place.lat) {
+      if (lIdx === 0 && hasCoord(leg.from_place) && typeof BUSMAP !== 'undefined' && BUSMAP.pinEl) {
+        const ll = [Number(leg.from_place.lon), Number(leg.from_place.lat)];
         const pStart = new maplibregl.Marker({
           element: BUSMAP.pinEl('#16a34a', 1.0),
           anchor: 'bottom'
-        }).setLngLat([leg.from_place.lon, leg.from_place.lat]).addTo(window.map);
+        }).setLngLat(ll).addTo(window.map);
         journeyMarkers.push(pStart);
-        bounds.extend([leg.from_place.lon, leg.from_place.lat]);
+        bounds.extend(ll);
+        hasCoords = true;
       }
 
-      if (leg.to_place.lat) {
-        const isLast = (lIdx === itinerary.legs.length - 1);
+      if (hasCoord(leg.to_place) && typeof BUSMAP !== 'undefined' && BUSMAP.pinEl) {
+        const isLast = (lIdx === legs.length - 1);
         const pinColor = isLast ? '#f01b48' : '#2563eb';
+        const ll = [Number(leg.to_place.lon), Number(leg.to_place.lat)];
         const pMarker = new maplibregl.Marker({
           element: BUSMAP.pinEl(pinColor, isLast ? 1.0 : 0.75),
           anchor: 'bottom'
-        }).setLngLat([leg.to_place.lon, leg.to_place.lat]).addTo(window.map);
+        }).setLngLat(ll).addTo(window.map);
         journeyMarkers.push(pMarker);
-        bounds.extend([leg.to_place.lon, leg.to_place.lat]);
+        bounds.extend(ll);
+        hasCoords = true;
       }
     });
 
@@ -510,7 +535,7 @@
     // Zoom and fit map to journey
     if (hasCoords && !bounds.isEmpty()) {
       window.map.fitBounds(bounds, {
-        padding: BUSMAP.fitPad(),
+        padding: (typeof BUSMAP !== 'undefined' && BUSMAP.fitPad) ? BUSMAP.fitPad() : 40,
         maxZoom: 14.5,
         duration: 800
       });
@@ -527,26 +552,31 @@
     const cardBody = document.getElementById('card-body');
     if (!card || !cardTitle || !cardSub || !cardBody) return;
 
-    const mins = Math.round(itinerary.duration / 60);
+    const mins = Math.round(safeFinite(itinerary.duration) / 60);
+    const transfers = Math.floor(safeFinite(itinerary.transfers));
+    const walkDist = Math.round(safeFinite(itinerary.walk_distance));
     const startStr = itinerary.departure_time_formatted || formatTime(itinerary.start_time);
     const endStr = itinerary.arrival_time_formatted || formatTime(itinerary.end_time);
     cardTitle.innerHTML = `<span class="ttl"><span>${mins} mins Multimodal Journey</span><span>${escHtml(startStr)} &rarr; ${escHtml(endStr)}</span></span>`;
-    cardSub.innerHTML = `<b>${escHtml(itinerary.summary)}</b> &middot; ${itinerary.transfers} transfer(s) &middot; ${Math.round(itinerary.walk_distance)}m walk`;
+    cardSub.innerHTML = `<b>${escHtml(itinerary.summary || '')}</b> &middot; ${transfers} transfer(s) &middot; ${walkDist}m walk`;
 
     let stepsHtml = '<div class="seclbl">Step-by-step directions</div>';
-    (itinerary.legs || []).forEach((leg, i) => {
+    (Array.isArray(itinerary.legs) ? itinerary.legs : []).forEach((leg, i) => {
+      if (!leg) return;
       const modeIcon = leg.mode === 'SUBWAY' ? '🚇' : (leg.mode === 'BUS' ? '🚌' : '🚶');
-      const legDur = Math.round(leg.duration / 60);
-      const legDist = Math.round(leg.distance);
+      const legDur = Math.round(safeFinite(leg.duration) / 60);
+      const legDist = Math.round(safeFinite(leg.distance));
       const depTime = leg.departure_time_formatted || formatTime(leg.start_time);
       const arrTime = leg.arrival_time_formatted || formatTime(leg.end_time);
+      const fromName = leg.from_place && leg.from_place.name ? leg.from_place.name : 'Origin';
+      const toName = leg.to_place && leg.to_place.name ? leg.to_place.name : 'Destination';
 
       if (leg.mode === 'WALK') {
         stepsHtml += `
           <div class="journey-step">
             <div class="journey-step-header">
               <span>🚶</span>
-              <b>Walk to ${escHtml(leg.to_place.name)}</b>
+              <b>Walk to ${escHtml(toName)}</b>
             </div>
             <div class="journey-step-meta">
               ${escHtml(depTime)} &rarr; ${escHtml(arrTime)} &middot; ${legDur} min &middot; ${legDist} meters
@@ -555,13 +585,13 @@
         `;
       } else {
         const agency = escHtml(leg.route ? leg.route.agency_name : 'Transit');
-        const color = escHtml(leg.route ? leg.route.color : '#2563eb');
+        const color = safeRouteColor(leg.route && leg.route.color);
         const rName = escHtml(leg.route ? leg.route.short_name : 'Transit');
-        const headsign = leg.trip && leg.trip.trip_headsign ? ` towards <b>${escHtml(leg.trip.trip_headsign)}</b>` : ` towards <b>${escHtml(leg.to_place.name)}</b>`;
+        const headsign = leg.trip && leg.trip.trip_headsign ? ` towards <b>${escHtml(leg.trip.trip_headsign)}</b>` : ` towards <b>${escHtml(toName)}</b>`;
 
         let transferInfo = '';
-        if (leg.transfer_wait_duration && leg.transfer_wait_duration > 30) {
-          transferInfo += `<div class="journey-step-meta" style="color:#2563eb;margin-bottom:4px">⏳ <b>Connection:</b> Wait ~${Math.round(leg.transfer_wait_duration / 60)} min before boarding</div>`;
+        if (Number.isFinite(Number(leg.transfer_wait_duration)) && Number(leg.transfer_wait_duration) > 30) {
+          transferInfo += `<div class="journey-step-meta" style="color:#2563eb;margin-bottom:4px">⏳ <b>Connection:</b> Wait ~${Math.round(safeFinite(leg.transfer_wait_duration) / 60)} min before boarding</div>`;
         }
 
         let liveStatusHtml = '';
@@ -569,7 +599,8 @@
           const lv = leg.live_vehicle;
           const isLiveGps = (lv.gps_freshness === 'LIVE' || (lv.is_live && lv.freshness === 'LIVE'));
           const delayClass = (lv.delay_seconds && lv.delay_seconds > 60) ? 'delayed' : 'ontime';
-          const speedHtml = lv.speed_kmh ? `<span class="live-speed">${Math.round(lv.speed_kmh)} km/h</span>` : '';
+          const speedVal = Number(lv.speed_kmh);
+          const speedHtml = Number.isFinite(speedVal) && speedVal > 0 ? `<span class="live-speed">${Math.round(speedVal)} km/h</span>` : '';
           const confLabel = lv.association_confidence || lv.confidence || 'EXACT_TRIP';
           const confClass = confLabel.toLowerCase().replace(/[^a-z0-9_-]/g, '');
           const dotHtml = isLiveGps ? '<span class="live-pulse-dot"></span>' : '<span style="display:inline-block;width:7px;height:7px;border-radius:50%;background:#d97706;margin-right:4px"></span>';
@@ -605,11 +636,11 @@
             <div class="journey-step-header">
               <span>${modeIcon}</span>
               <span class="service-tag" style="background:${color}">${rName}</span>
-              <b>Board at ${escHtml(leg.from_place.name)}</b>
+              <b>Board at ${escHtml(fromName)}</b>
             </div>
             <div class="journey-step-meta">
               Ride ${agency}${headsign}<br>
-              ${timingHtml} &middot; Alight at <b>${escHtml(leg.to_place.name)}</b> (${escHtml(arrTime)}) &middot; ${legDur} min (${legDist}m)
+              ${timingHtml} &middot; Alight at <b>${escHtml(toName)}</b> (${escHtml(arrTime)}) &middot; ${legDur} min (${legDist}m)
             </div>
             ${liveStatusHtml}
           </div>
