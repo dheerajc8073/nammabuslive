@@ -63,24 +63,28 @@ const BUSCABLES = (() => {
       if (!Array.isArray(routes) || typeof segCoords !== 'function') return;
       SEG.clear(); ORDER.clear(); R.clear(); covered.clear();
       GRID = null; G = null; last = '';
-      routes.slice().sort((p, q) => String(p.num).localeCompare(String(q.num), undefined, { numeric: true }))
+      const validRoutes = routes.filter(r => r && r.id != null);
+      validRoutes.slice().sort((p, q) => String(p.num).localeCompare(String(q.num), undefined, { numeric: true }))
         .forEach((r, i) => { ORDER.set(r.id, i); R.set(r.id, r); });
-      for (const r of routes) for (const w of r.works || []) for (let i = 0; i + 1 < (w.stops || []).length; i++) {
-        const x = w.stops[i], y = w.stops[i + 1]; if (x === y) continue;
-        const a = x < y ? x : y, b = x < y ? y : x, k = a + '|' + b;
-        let s = SEG.get(k);
-        if (!s) {
-          const get = (x, y) => { const v = segCoords(x, y); return !v ? null : Array.isArray(v) ? { c: v, routed: null } : v; };
-          let g = get(a, b);
-          if (!g || !g.c || g.c.length < 2) { const r2 = get(b, a); g = r2 && r2.c && r2.c.length > 1 ? { c: r2.c.slice().reverse(), routed: r2.routed } : null; }
-          if (!g) continue;
-          const c = g.c;
-          let W = 180, E = -180, S_ = 90, N = -90;
-          for (const p of c) { if (p[0] < W) W = p[0]; if (p[0] > E) E = p[0]; if (p[1] < S_) S_ = p[1]; if (p[1] > N) N = p[1]; }
-          SEG.set(k, s = { a, b, c, routes: new Set(), bbox: [W, S_, E, N], straight: g.routed != null ? !g.routed : c.length <= 2 && len(c) > 150, flip: null });
+      for (const r of validRoutes) for (const w of (r.works || [])) {
+        if (!w || !Array.isArray(w.stops)) continue;
+        for (let i = 0; i + 1 < w.stops.length; i++) {
+          const x = w.stops[i], y = w.stops[i + 1]; if (x == null || y == null || x === y) continue;
+          const a = x < y ? x : y, b = x < y ? y : x, k = a + '|' + b;
+          let s = SEG.get(k);
+          if (!s) {
+            const get = (u, v) => { const v0 = segCoords(u, v); return !v0 ? null : Array.isArray(v0) ? { c: v0, routed: null } : v0; };
+            let g = get(a, b);
+            if (!g || !g.c || g.c.length < 2) { const r2 = get(b, a); g = r2 && r2.c && r2.c.length > 1 ? { c: r2.c.slice().reverse(), routed: r2.routed } : null; }
+            if (!g) continue;
+            const c = g.c;
+            let W = 180, E = -180, S_ = 90, N = -90;
+            for (const p of c) { if (p[0] < W) W = p[0]; if (p[0] > E) E = p[0]; if (p[1] < S_) S_ = p[1]; if (p[1] > N) N = p[1]; }
+            SEG.set(k, s = { a, b, c, routes: new Set(), bbox: [W, S_, E, N], straight: g.routed != null ? !g.routed : c.length <= 2 && len(c) > 150, flip: null });
+          }
+          s.routes.add(r.id);
+          if (!s.straight) covered.add(String(r.id));
         }
-        s.routes.add(r.id);
-        if (!s.straight) covered.add(String(r.id));
       }
       orient();
       built = true;
@@ -158,7 +162,7 @@ const BUSCABLES = (() => {
     function prepSeg(s) {
       if (!s.P) { const c = s.c, cum = [0];
         for (let i = 1; i < c.length; i++) cum.push(cum[i - 1] + Math.hypot((c[i][0] - c[i - 1][0]) * K_ * Math.cos(c[i][1] * Math.PI / 180), (c[i][1] - c[i - 1][1]) * K_));
-        s.P = { c, cum, key: s.a + '|' + s.b }; }
+        s.P = { c, cum, key: s.a + '|' + s.b, a: s.a, b: s.b }; }
       return s.P;
     }
     function buildGrid() {
@@ -179,7 +183,7 @@ const BUSCABLES = (() => {
       }
     }
     function nearest(p, maxOff = 40) {
-      if (!built) return null;
+      if (!built || !Array.isArray(p) || p.length < 2 || !Number.isFinite(p[0]) || !Number.isFinite(p[1])) return null;
       if (!GRID) buildGrid();
       const cx = Math.floor(p[0] / CELL), cy = Math.floor(p[1] / CELL), kx = K_ * Math.cos(p[1] * Math.PI / 180);
       let best = null, bo = maxOff * maxOff;
@@ -231,7 +235,7 @@ const BUSCABLES = (() => {
       if (!A || !B) return null;
       const straight = Math.hypot((q[0] - p[0]) * K_ * Math.cos(p[1] * Math.PI / 180), (q[1] - p[1]) * K_);
       if (A.P === B.P) return A.d === B.d ? [p, q] : [p, ...part(A.P, A.d, B.d), q];  // the same road
-      const Gr = graph(), [a1, a2] = A.P.key.split('|'), [b1, b2] = B.P.key.split('|');
+      const Gr = graph(), { a: a1, b: a2 } = A.P, { a: b1, b: b2 } = B.P;
       const LA = A.P.cum[A.P.cum.length - 1], LB = B.P.cum[B.P.cum.length - 1];
       const dist = new Map(), prev = new Map(), H = heap(), limit = straight * 4 + 3000;
       // start: from p's point on its segment to either end of it
@@ -269,7 +273,14 @@ const BUSCABLES = (() => {
        Route features carry `cab: 1` for that (mark()). */
     const covered = new Set();
     const opacity = op => ['step', ['zoom'], op, MINZ, ['case', ['==', ['get', 'cab'], 1], 0, op]];
-    const mark = fc => { for (const f of fc.features) { const id = f.properties[opts.routeKey || 'route']; if (covered.has(String(id))) f.properties.cab = 1; } return fc; };
+    const mark = fc => {
+      if (!fc || !Array.isArray(fc.features)) return fc;
+      for (const f of fc.features) {
+        const id = f && f.properties ? f.properties[opts.routeKey || 'route'] : null;
+        if (id != null && covered.has(String(id))) f.properties.cab = 1;
+      }
+      return fc;
+    };
     const dim = o => {
       if (!map.getLayer('cables')) return;
       map.setPaintProperty('cables', 'line-opacity', o);
