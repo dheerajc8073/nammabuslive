@@ -65,7 +65,12 @@ map.addControl(new maplibregl.AttributionControl({ compact: true, customAttribut
 BUSMAP.quietAttribution(map);
 map.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'bottom-right');
 
-let ROUTE_IDX = {}, STOPS = null, terminiMarkers = [], selMarkers = [], selStopMarker = null;
+let ROUTE_IDX = Object.create(null), STOPS = null, terminiMarkers = [], selMarkers = [], selStopMarker = null;
+const ownProp = (obj, key) => {
+  if (!obj || typeof obj !== 'object' || key == null) return undefined;
+  const k = String(key);
+  return Object.hasOwn(obj, k) ? obj[k] : undefined;
+};
 let TERMINI_FC = null;
 const TERMINI_VISIBLE = new Set();
 function renderTermini() {
@@ -129,7 +134,7 @@ const enabled = { routes: true, labels: true, stops: true, metro: true, termini:
 
 function stopsOnRoute(name) { return STOPS ? STOPS.features.filter(f => parseRoutes(f.properties['route name']).includes(name)) : []; }
 function orderedStops(name) {
-  const e = ROUTE_IDX[name]; if (!e) return [];
+  const e = ownProp(ROUTE_IDX, name); if (!e) return [];
   const stops = stopsOnRoute(name), C = e.coords;
   stops.forEach(s => { const sc = s.geometry.coordinates; let bi = 0, bd = Infinity;
     for (let i = 0; i < C.length; i++) { const dx = C[i][0] - sc[0], dy = C[i][1] - sc[1], d = dx * dx + dy * dy; if (d < bd) { bd = d; bi = i; } }
@@ -363,7 +368,11 @@ function useWorking(e, w) {
 
 /* ── cards ── */
 function showCard() { $('card').classList.add('open'); document.body.classList.add('card-open'); setSearch(false); }
-function closeCard() { $('card').classList.remove('open'); document.body.classList.remove('card-open'); clearSelection(); if (selStopMarker) { selStopMarker.remove(); selStopMarker = null; } }
+function closeCard() {
+  timingsSeq++; stopsSeq++;
+  $('card').classList.remove('open'); document.body.classList.remove('card-open'); clearSelection();
+  if (selStopMarker) { selStopMarker.remove(); selStopMarker = null; }
+}
 $('card-close').addEventListener('click', closeCard);
 function tagHTML(name, cat) {
   // "21G (2)" -> base + a lighter suffix, so the variant reads as secondary
@@ -384,7 +393,7 @@ function clearSelection() {
 }
 
 function selectRoute(name, workCode) {
-  const e = ROUTE_IDX[name]; if (!e) return;
+  const e = ownProp(ROUTE_IDX, name); if (!e) return;
   selectedRoute = name;
   const pick = workCode && e.works.find(x => x.properties.code === workCode);
   // another working's road comes with the full file: the main working now, this one when it lands
@@ -414,7 +423,7 @@ function selectRoute(name, workCode) {
   const fm = BMTC_FAM.of(name);
   $('card-sub').innerHTML = `<b style="color:${escHtml(fm[3])}">${escHtml(fm[1])}</b>${fm[0] === 'regular' ? '' : ` (${escHtml(fm[2])})`} &middot; ${shown} stops`
     + (nw > 1 ? ` &middot; ${nw} workings` : '') + (e.trips ? ` &middot; ${e.trips} trips/day` : '');
-  const nt = NOTES[name];
+  const nt = ownProp(NOTES, name);
   
   // Direction tabs if multiple workings exist
   const works = e.works || [];
@@ -483,7 +492,7 @@ function renderWorkings(name, e) {
    17-stop workings, not the 50-stop mainline ones. */
 function markAC() {
   const paint = () => document.querySelectorAll('.wkac[data-for]').forEach(el => {
-    const t = TIMINGS && TIMINGS[el.dataset.for];
+    const t = ownProp(TIMINGS, el.dataset.for);
     const n = t && t.tiers && t.tiers.AC;
     if (!n) return;
     el.innerHTML = tierIcon('AC');
@@ -493,18 +502,21 @@ function markAC() {
   if (TIMINGS !== undefined) return paint();
   // prefetch: the card is open, the user is one tap away from wanting this
   dataJoin('timings.json')
-    .then(j => { TIMINGS = j; paint(); }).catch(() => { TIMINGS = {}; });
+    .then(j => { TIMINGS = j || {}; paint(); }).catch(() => { TIMINGS = {}; });
 }
 
 /* route stop diagram — GTFS ordered stops (both directions, with codes); falls back to geometry order */
 let ROUTE_STOPS;
+let stopsSeq = 0;
 function renderStops(name, e) {
+  const seq = ++stopsSeq;
   const wrap = $('stops-wrap'); if (!wrap) return;
   const wire = () => wrap.querySelectorAll('.rail li, .stopline li, .rail .capname[data-x]').forEach(li => li.addEventListener('click', () => {
     if (li.dataset.x) map.flyTo({ center: [+li.dataset.x, +li.dataset.y], zoom: 16, duration: 600 });
   }));
   const draw = () => {
-    const rs = ROUTE_STOPS && (ROUTE_STOPS[e.code] || ROUTE_STOPS[name]);
+    if (seq !== stopsSeq) return;
+    const rs = ownProp(ROUTE_STOPS, e.code) || ownProp(ROUTE_STOPS, name);
     if (!(rs && rs.d && rs.d.length)) {
       wrap.innerHTML = '<div class="tmsg" style="padding:12px 2px">A stop-by-stop list isn’t published for this route. The line is traced on the map — tap any stop on it to see its services.</div>';
       return;
@@ -516,7 +528,7 @@ function renderStops(name, e) {
     const nk = x => (x || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
     const near = (a, b) => a && b && Math.hypot((a[3] - b[3]) * 108000, (a[2] - b[2]) * 111000) < 300;
     const cands = (e.works || []).filter(w => w.properties.code !== e.code)
-      .map(w => ROUTE_STOPS[w.properties.code]).filter(o => o && o.d && o.d[0] && o.d[0].s && o.d[0].s.length > 1);
+      .map(w => ownProp(ROUTE_STOPS, w.properties.code)).filter(o => o && o.d && o.d[0] && o.d[0].s && o.d[0].s.length > 1);
     const back = cands.find(o => nk(o.d[0].e) === nk(dir.o) && nk(o.d[0].o) === nk(dir.e))
       || cands.find(o => near(o.d[0].s[o.d[0].s.length - 1], dir.s[0]) && near(o.d[0].s[0], dir.s[dir.s.length - 1]));
     // the return leg runs the other way; reversing it puts each stop beside the
@@ -529,7 +541,7 @@ function renderStops(name, e) {
   };
   if (ROUTE_STOPS !== undefined) return draw();
   wrap.innerHTML = '<div class="tmsg" style="padding:10px 2px">Loading stops…</div>';
-  dataJoin('route_stops.json').then(j => { ROUTE_STOPS = j; draw(); }).catch(() => { ROUTE_STOPS = {}; draw(); });
+  dataJoin('route_stops.json').then(j => { ROUTE_STOPS = j || {}; draw(); }).catch(() => { ROUTE_STOPS = {}; draw(); });
 }
 
 /* timings — loads from data/timings.json (route_name keyed) if present */
@@ -565,7 +577,7 @@ const TIER = {
 };
 
 function tierIcon(key) {
-  const t = TIER[key] || TIER.ORDINARY;
+  const t = ownProp(TIER, key) || TIER.ORDINARY;
   return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
     stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">`
     + t.d.map(d => `<path d="${d}"/>`).join('') + '</svg>';
@@ -574,12 +586,15 @@ function tierIcon(key) {
 /* Chips, most-run first. The count is trips per day on this working, so a
    reader can tell "mostly AC" from "one AC trip". */
 function tierChips(tiers) {
-  const rows = Object.entries(tiers || {}).sort((a, b) => b[1] - a[1]);
+  if (!tiers || typeof tiers !== 'object' || Array.isArray(tiers)) return '';
+  const rows = Object.entries(tiers).sort((a, b) => Number(b[1]) - Number(a[1]));
   if (!rows.length) return '';
   return `<div class="tiers">` + rows.map(([k, n]) => {
-    const t = TIER[k] || { label: k.toLowerCase(), cls: 'plain' };
-    return `<span class="tier ${t.cls}" title="${n} trip${n === 1 ? '' : 's'} a day on the ${t.label} board">`
-      + tierIcon(k) + `${t.label}<b>${n}</b></span>`;
+    const t = ownProp(TIER, k) || { label: String(k).toLowerCase(), cls: 'plain' };
+    const count = Number.isFinite(Number(n)) ? Number(n) : 0;
+    const safeLabel = escHtml(t.label);
+    return `<span class="tier ${t.cls}" title="${count} trip${count === 1 ? '' : 's'} a day on the ${safeLabel} board">`
+      + tierIcon(k) + `${safeLabel}<b>${count}</b></span>`;
   }).join('') + '</div>';
 }
 
@@ -598,31 +613,33 @@ let TIMINGS_OPEN = (() => {
   try { return localStorage.getItem('blrTimingsOpen') !== '0'; } catch (e) { return true; }
 })();
 
+let timingsSeq = 0;
+
 function timingsHTML(code, sn) {
-  let t = TIMINGS && TIMINGS[code];
-  if (!t && sn && TIMINGS) t = TIMINGS[sn];
-  if (!t && code && TIMINGS) {
+  let t = ownProp(TIMINGS, code);
+  if (!t && sn) t = ownProp(TIMINGS, sn);
+  if (!t && code) {
     const raw = String(code).replace(/^c:/, '');
-    t = TIMINGS[raw] || TIMINGS[raw.trim().split(/\s+/)[0]];
+    t = ownProp(TIMINGS, raw) || ownProp(TIMINGS, raw.trim().split(/\s+/)[0]);
   }
   if (!t) {
     // distinguish "this one working has no timetable" from "the whole file is
     // the wrong shape", which is what a stale cached copy looks like
-    const stale = TIMINGS && Object.keys(TIMINGS).length &&
-                  !Object.values(TIMINGS)[0].hours;
+    const vals = TIMINGS && typeof TIMINGS === 'object' ? Object.values(TIMINGS) : [];
+    const stale = vals.length > 0 && (!vals[0] || typeof vals[0] !== 'object' || !vals[0].hours);
     return stale
       ? '<div class="tmsg">Timetable data is out of date in this browser — reload the page to refresh it.</div>'
       : '<div class="tmsg">No timetable is published for this working.</div>';
   }
   const shape = t.hours ? dayShape(t.hours) : '';
-  return `<div class="trow"><span>First bus</span><b>${t.first || '—'}</b></div>` +
-    `<div class="trow"><span>Last bus</span><b>${t.last || '—'}</b></div>` +
-    `<div class="trow"><span>Frequency</span><b>${t.freq || '—'}</b></div>` +
-    `<div class="trow"><span>Trips / day</span><b>${t.trips != null ? t.trips : '—'}</b></div>` +
+  return `<div class="trow"><span>First bus</span><b>${escHtml(t.first || '—')}</b></div>` +
+    `<div class="trow"><span>Last bus</span><b>${escHtml(t.last || '—')}</b></div>` +
+    `<div class="trow"><span>Frequency</span><b>${escHtml(t.freq || '—')}</b></div>` +
+    `<div class="trow"><span>Trips / day</span><b>${t.trips != null ? escHtml(t.trips) : '—'}</b></div>` +
     tierChips(t.tiers) +
-    (t.hours ? `<div class="hwrap"><div class="hlbl">Departures by hour${shape ? ` · <b>${shape}</b>` : ''}</div>${hoursClock(t.hours)}</div>` : '') +
+    (t.hours ? `<div class="hwrap"><div class="hlbl">Departures by hour${shape ? ` · <b>${escHtml(shape)}</b>` : ''}</div>${hoursClock(t.hours)}</div>` : '') +
     `<div class="tmsg">This working runs in the BMTC GTFS timetable.</div>` +
-    (t.src ? (t.gtfs && t.gtfs.trips != null ? `<div class="tmsg">The GTFS has ${t.gtfs.trips} trips, ${t.gtfs.first}–${t.gtfs.last}.</div>` : '')
+    (t.src ? (t.gtfs && t.gtfs.trips != null ? `<div class="tmsg">The GTFS has ${escHtml(t.gtfs.trips)} trips, ${escHtml(t.gtfs.first)}–${escHtml(t.gtfs.last)}.</div>` : '')
       : `<div class="tmsg" style="border-top:1px solid var(--line);margin-top:2px;padding-top:8px">Schedule: BMTC GTFS</div>`);
 }
 
@@ -630,6 +647,7 @@ function timingsHTML(code, sn) {
    card opened while the preference is "open" arrives with the timetable already
    showing rather than needing a second tap. */
 function paintTimings(code, sn) {
+  const seq = ++timingsSeq;
   const box = $('timings-box'), btn = $('timings-btn');
   if (!box || !btn) return;
   btn.textContent = TIMINGS_OPEN ? 'Hide route timings' : 'Show route timings';
@@ -637,8 +655,17 @@ function paintTimings(code, sn) {
   if (TIMINGS === undefined) {
     box.innerHTML = '<div class="tmsg">Loading…</div>';
     dataJoin('timings.json')
-      .then(j => { TIMINGS = j; if (TIMINGS_OPEN) box.innerHTML = timingsHTML(code, sn); markAC(); })
-      .catch(() => { TIMINGS = {}; box.innerHTML = timingsHTML(code, sn); });
+      .then(j => {
+        TIMINGS = j || {};
+        if (seq !== timingsSeq) return;
+        if (TIMINGS_OPEN) box.innerHTML = timingsHTML(code, sn);
+        markAC();
+      })
+      .catch(() => {
+        TIMINGS = {};
+        if (seq !== timingsSeq) return;
+        if (TIMINGS_OPEN) box.innerHTML = timingsHTML(code, sn);
+      });
     return;
   }
   box.innerHTML = timingsHTML(code, sn);
@@ -662,14 +689,14 @@ function openStop(f) {
   $('card-sub').innerHTML = `Bus stop &middot; ${rs.length} route${rs.length === 1 ? '' : 's'}`
     + (alt ? `<div style="margin-top:3px">also known as <b>${escHtml(alt)}</b></div>` : '');
   $('card-body').innerHTML = `<div class="seclbl">Routes passing here</div>` +
-    (rs.length ? `<div class="pillwrap">${rs.map(r => tagHTML(r, ROUTE_IDX[r] && ROUTE_IDX[r].category)).join('')}</div>` : '<span style="color:var(--muted)">No route info</span>');
+    (rs.length ? `<div class="pillwrap">${rs.map(r => { const e = ownProp(ROUTE_IDX, r); return tagHTML(r, e && e.category); }).join('')}</div>` : '<span style="color:var(--muted)">No route info</span>');
   $('card-body').querySelectorAll('.service-tag').forEach((t, i) => t.addEventListener('click', () => selectRoute(rs[i])));
   showCard();
   // highlight every route that passes through this stop, then zoom out to reveal them (busrouter behaviour)
   selMarkers.forEach(m => m.remove()); selMarkers = [];
   selectedRoute = null;
   const feats = [], b = new maplibregl.LngLatBounds(); b.extend(c);
-  rs.forEach(rn => { const e = ROUTE_IDX[rn]; if (e) { feats.push(...e.feats); e.coords.forEach(p => b.extend(p)); } });
+  rs.forEach(rn => { const e = ownProp(ROUTE_IDX, rn); if (e) { feats.push(...e.feats); e.coords.forEach(p => b.extend(p)); } });
   map.getSource('sel').setData({ type: 'FeatureCollection', features: feats });
   map.setPaintProperty('routes', 'line-opacity', feats.length ? 0.1 : 0.7);
   const many = rs.length > 4;
