@@ -26,6 +26,17 @@
   let cachedSummary = null;
   let cachedUsage = null;
   let isLoading = false;
+  let tabRenderSeq = 0;
+  let vehicleIntelSeq = 0;
+
+  const nonNeg = v => {
+    const n = Number(v);
+    return Number.isFinite(n) ? Math.max(0, n) : 0;
+  };
+  const clampPct = v => {
+    const n = Number(v);
+    return Number.isFinite(n) ? Math.max(0, Math.min(100, Math.round(n))) : 0;
+  };
 
   const escHtml = (typeof BUSMAP !== 'undefined' && BUSMAP.escHtml)
     ? BUSMAP.escHtml
@@ -135,6 +146,7 @@
 
   // ── Module 1: Fleet Overview Dashboard ──
   async function renderOverviewTab() {
+    const seq = ++tabRenderSeq;
     aiContent.innerHTML = '<div style="padding:28px;text-align:center;color:#94a3b8;font-size:12px;">Loading fleet intelligence metrics...</div>';
     try {
       const [sumRes, usageRes, queueRes] = await Promise.all([
@@ -142,25 +154,22 @@
         fetchJson('/api/ai/usage'),
         fetchJson('/api/ai/vehicles/review-queue?limit=3').catch(() => ({ items: [] }))
       ]);
+      if (seq !== tabRenderSeq) return;
       cachedSummary = sumRes;
       cachedUsage = usageRes;
 
-      const num = v => {
-        const n = Number(v);
-        return Number.isFinite(n) ? Math.max(0, n) : 0;
-      };
-      const total = num(sumRes?.total_active_vehicles);
-      const liveVehicles = num(sumRes?.live_vehicles);
-      const staleVehicles = num(sumRes?.stale_vehicles);
-      const classifiedCount = num(sumRes?.classified_count);
-      const unclassifiedCount = num(sumRes?.unclassified_count);
-      const pendingReviewCount = num(sumRes?.pending_review_count);
+      const total = nonNeg(sumRes?.total_active_vehicles);
+      const liveVehicles = nonNeg(sumRes?.live_vehicles);
+      const staleVehicles = nonNeg(sumRes?.stale_vehicles);
+      const classifiedCount = nonNeg(sumRes?.classified_count);
+      const unclassifiedCount = nonNeg(sumRes?.unclassified_count);
+      const pendingReviewCount = nonNeg(sumRes?.pending_review_count);
       const gpsHealth = sumRes?.gps_health && typeof sumRes.gps_health === 'object' ? sumRes.gps_health : {};
-      const validCoords = num(gpsHealth.valid_coordinates);
-      const outOfBoundsCoords = num(gpsHealth.out_of_bounds);
-      const remainingToday = num(usageRes?.remaining_today);
-      const dailyLimit = num(usageRes?.daily_limit);
-      const cacheHitRatio = Number.isFinite(Number(usageRes?.cache_hit_ratio)) ? Math.max(0, Number(usageRes.cache_hit_ratio)) : 0;
+      const validCoords = nonNeg(gpsHealth.valid_coordinates);
+      const outOfBoundsCoords = nonNeg(gpsHealth.out_of_bounds);
+      const remainingToday = nonNeg(usageRes?.remaining_today);
+      const dailyLimit = nonNeg(usageRes?.daily_limit);
+      const cacheHitRatio = nonNeg(usageRes?.cache_hit_ratio);
 
       if (aiReviewBadge) {
         aiReviewBadge.textContent = pendingReviewCount;
@@ -176,7 +185,7 @@
       // 13 Category Progress Bars
       let catBarsHTML = '';
       BMTC_CATEGORIES_LIST.forEach(cat => {
-        const count = num(breakdown[cat.id]);
+        const count = nonNeg(breakdown[cat.id]);
         const pct = total ? Math.round((count / total) * 100) : 0;
         const barWidth = count > 0 ? Math.max(2, Math.min(100, pct)) : 0;
         const safeCatName = escHtml(cat.name);
@@ -304,16 +313,19 @@
         </div>
       `;
     } catch (err) {
+      if (seq !== tabRenderSeq) return;
       aiContent.innerHTML = `<div style="padding:20px;color:#f87171;font-size:12px;">Failed to load fleet summary: ${escHtml(err.message)}</div>`;
     }
   }
 
   // ── Module 3: Review Queue Interface ──
   async function renderReviewQueueTab() {
+    const seq = ++tabRenderSeq;
     aiContent.innerHTML = '<div style="padding:28px;text-align:center;color:#94a3b8;font-size:12px;">Loading review queue candidates...</div>';
     try {
       const res = await fetchJson('/api/ai/vehicles/review-queue?limit=50');
-      const items = res.items || [];
+      if (seq !== tabRenderSeq) return;
+      const items = Array.isArray(res?.items) ? res.items : [];
 
       if (aiReviewBadge) {
         aiReviewBadge.textContent = items.length;
@@ -336,9 +348,10 @@
         </div>`;
 
       items.forEach(item => {
-        const confPct = Math.round((item.confidence_score || 0) * 100);
-        const evidenceStr = item.evidence && item.evidence.length ? item.evidence.map(escHtml).join(' &bull; ') : 'Telemetry contains generic BMTC ID with no active trip schedule link.';
-        const freshBadge = item.last_seen_timestamp && (Date.now()/1000 - item.last_seen_timestamp) < 90
+        const confPct = clampPct(nonNeg(item?.confidence_score) * 100);
+        const evidenceStr = Array.isArray(item?.evidence) && item.evidence.length ? item.evidence.map(escHtml).join(' &bull; ') : 'Telemetry contains generic BMTC ID with no active trip schedule link.';
+        const lastSeen = Number(item?.last_seen_timestamp);
+        const freshBadge = Number.isFinite(lastSeen) && (Date.now() / 1000 - lastSeen) < 90
           ? '<span class="ai-badge-live">LIVE</span>'
           : '<span class="ai-badge-stale">STALE</span>';
 
@@ -377,15 +390,19 @@
 
       aiContent.innerHTML = itemsHTML;
     } catch (err) {
+      if (seq !== tabRenderSeq) return;
       aiContent.innerHTML = `<div style="padding:20px;color:#f87171;font-size:12px;">Failed to load review queue: ${escHtml(err.message)}</div>`;
     }
   }
 
   // ── Module 5: Audit History Tab ──
   async function renderAuditHistoryTab() {
+    const seq = ++tabRenderSeq;
     aiContent.innerHTML = '<div style="padding:28px;text-align:center;color:#94a3b8;font-size:12px;">Loading decision audit trail...</div>';
     try {
-      const audits = await fetchJson('/api/ai/vehicles/audit-trail?limit=40');
+      const rawAudits = await fetchJson('/api/ai/vehicles/audit-trail?limit=40');
+      if (seq !== tabRenderSeq) return;
+      const audits = Array.isArray(rawAudits) ? rawAudits : [];
       if (!audits.length) {
         aiContent.innerHTML = `
           <div class="ai-cat-card" style="text-align:center;padding:28px;">
@@ -402,7 +419,10 @@
         </div>`;
 
       audits.forEach(a => {
-        const timeStr = a.timestamp ? new Date(a.timestamp * 1000).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', dateStyle: 'short', timeStyle: 'short' }) : 'Recent';
+        const ts = Number(a?.timestamp);
+        const timeStr = Number.isFinite(ts) && ts > 0
+          ? new Date(ts * 1000).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', dateStyle: 'short', timeStyle: 'short' })
+          : 'Recent';
         const actionClass = a.action === 'approve' ? 'action-approve' : (a.action === 'reject' ? 'action-reject' : 'action-ai');
         auditsHTML += `
           <div class="ai-audit-item">
@@ -419,45 +439,59 @@
 
       aiContent.innerHTML = auditsHTML;
     } catch (err) {
+      if (seq !== tabRenderSeq) return;
       aiContent.innerHTML = `<div style="padding:20px;color:#f87171;font-size:12px;">Failed to load audit history: ${escHtml(err.message)}</div>`;
     }
   }
 
   // ── Module 6: Quota & Free Tier Monitor Tab ──
   async function renderQuotaTab() {
+    const seq = ++tabRenderSeq;
     aiContent.innerHTML = '<div style="padding:28px;text-align:center;color:#94a3b8;font-size:12px;">Fetching OpenRouter quota status...</div>';
     try {
       const [usage, health] = await Promise.all([
         fetchJson('/api/ai/usage'),
         fetchJson('/api/ai/health')
       ]);
+      if (seq !== tabRenderSeq) return;
 
-      const quotaPct = usage.daily_limit ? Math.round(((usage.daily_limit - usage.remaining_today) / usage.daily_limit) * 100) : 0;
+      const dailyLimit = nonNeg(usage?.daily_limit);
+      const remainingToday = nonNeg(usage?.remaining_today);
+      const requestsToday = nonNeg(usage?.requests_today);
+      const totalCacheHits = nonNeg(usage?.total_cache_hits);
+      const cacheHitPct = clampPct(nonNeg(usage?.cache_hit_ratio) * 100);
+      const requestsThisMin = nonNeg(usage?.requests_this_minute);
+      const minuteLimit = nonNeg(usage?.minute_limit);
+      const totalRequests = nonNeg(usage?.total_requests);
+      const totalErrors = nonNeg(usage?.total_errors);
+      const timeoutSec = nonNeg(health?.request_timeout_seconds);
+      const cacheTtlMin = Math.round(nonNeg(health?.cache_ttl_seconds) / 60);
+      const quotaPct = dailyLimit > 0 ? clampPct(((dailyLimit - remainingToday) / dailyLimit) * 100) : 0;
 
       aiContent.innerHTML = `
         <div class="ai-cat-card" style="border-left:3.5px solid #4ade80;">
           <div class="ai-card-title">
             <span>Gateway Health Status</span>
-            <span style="color:#4ade80;font-weight:800;font-size:11px;">${escHtml((health.status || 'unknown').toUpperCase())}</span>
+            <span style="color:#4ade80;font-weight:800;font-size:11px;">${escHtml((health?.status || 'unknown').toUpperCase())}</span>
           </div>
           <div style="font-size:11.5px;color:#cbd5e1;line-height:1.6;">
-            <div>Primary Model: <b style="color:#38bdf8;">${escHtml(health.configured_model)}</b></div>
-            <div>Cache Backend: <b>${escHtml(health.cache_backend)}</b> (Connected: ${health.redis_connected ? '<span style="color:#4ade80;">Yes</span>' : '<span style="color:#fbbf24;">In-Memory Fallback</span>'})</div>
-            <div>Request Timeout: <b>${health.request_timeout_seconds}s</b> &middot; Cache TTL: <b>${Math.round((health.cache_ttl_seconds || 0)/60)}m</b></div>
+            <div>Primary Model: <b style="color:#38bdf8;">${escHtml(health?.configured_model)}</b></div>
+            <div>Cache Backend: <b>${escHtml(health?.cache_backend)}</b> (Connected: ${health?.redis_connected ? '<span style="color:#4ade80;">Yes</span>' : '<span style="color:#fbbf24;">In-Memory Fallback</span>'})</div>
+            <div>Request Timeout: <b>${timeoutSec}s</b> &middot; Cache TTL: <b>${cacheTtlMin}m</b></div>
           </div>
         </div>
 
         <div class="ai-cat-card">
           <div class="ai-card-title">
             <span>Daily Free-Tier Quota</span>
-            <span style="color:#38bdf8;"><b>${usage.remaining_today}</b> left</span>
+            <span style="color:#38bdf8;"><b>${remainingToday}</b> left</span>
           </div>
           <div class="ai-cat-bar-bg" style="height:9px;margin-bottom:6px;">
             <div class="ai-cat-bar-fill" style="width:${quotaPct}%;background:${quotaPct > 80 ? '#ef4444' : '#38bdf8'}"></div>
           </div>
           <div style="display:flex;justify-content:space-between;font-size:10.5px;color:#94a3b8;">
-            <span>Consumed Today: <b style="color:#f8fafc;">${usage.requests_today}</b></span>
-            <span>Daily Limit: <b style="color:#f8fafc;">${usage.daily_limit} reqs</b></span>
+            <span>Consumed Today: <b style="color:#f8fafc;">${requestsToday}</b></span>
+            <span>Daily Limit: <b style="color:#f8fafc;">${dailyLimit} reqs</b></span>
           </div>
         </div>
 
@@ -466,11 +500,11 @@
             <span>Cache & Performance Metrics</span>
           </div>
           <div style="font-size:11.5px;color:#cbd5e1;line-height:1.7;">
-            <div>Instant Cache Hits: <b style="color:#4ade80;">${usage.total_cache_hits}</b></div>
-            <div>Cache Efficiency Ratio: <b style="color:#4ade80;">${Math.round((usage.cache_hit_ratio || 0) * 100)}%</b></div>
-            <div>Requests This Minute: <b>${usage.requests_this_minute}</b> / ${usage.minute_limit}</div>
-            <div>Cumulative Invocations: <b>${usage.total_requests}</b></div>
-            <div>Provider Errors / Fallbacks: <b style="color:${usage.total_errors > 0 ? '#f87171' : '#4ade80'};">${usage.total_errors}</b></div>
+            <div>Instant Cache Hits: <b style="color:#4ade80;">${totalCacheHits}</b></div>
+            <div>Cache Efficiency Ratio: <b style="color:#4ade80;">${cacheHitPct}%</b></div>
+            <div>Requests This Minute: <b>${requestsThisMin}</b> / ${minuteLimit}</div>
+            <div>Cumulative Invocations: <b>${totalRequests}</b></div>
+            <div>Provider Errors / Fallbacks: <b style="color:${totalErrors > 0 ? '#f87171' : '#4ade80'};">${totalErrors}</b></div>
           </div>
         </div>
 
@@ -479,6 +513,7 @@
           Live bus positions, coordinates, and real-time transit telemetry are never streamed to OpenRouter or external providers. Inference is exclusively user-initiated for ambiguous vehicle classification.
         </div>`;
     } catch (err) {
+      if (seq !== tabRenderSeq) return;
       aiContent.innerHTML = `<div style="padding:20px;color:#f87171;font-size:12px;">Failed to load quota info: ${escHtml(err.message)}</div>`;
     }
   }
@@ -514,6 +549,7 @@
   // ── Module 2 & 4: Selected Vehicle Detail Card Intelligence Integration ──
   async function renderVehicleAIIntelligence(reg) {
     if (!reg) return;
+    const seq = ++vehicleIntelSeq;
     let busFacts = document.getElementById('lv-busfacts');
     const card = document.getElementById('card');
     if (!busFacts && card) {
@@ -536,17 +572,19 @@
       box.className = 'lv-ai-box';
       busFacts.after(box);
     }
+    box.dataset.reg = reg;
 
     box.innerHTML = '<div style="font-size:11px;color:#94a3b8;text-align:center;padding:8px;">Analyzing vehicle intelligence telemetry...</div>';
 
     try {
       const res = await fetchJson(`/api/ai/vehicles/${encodeURIComponent(reg)}`);
+      if (seq !== vehicleIntelSeq) return;
       const isVerified = res.classification_status === 'verified';
-      const confPct = Math.round((res.confidence_score || 0) * 100);
+      const confPct = clampPct(nonNeg(res?.confidence_score) * 100);
       const confCol = confPct >= 80 ? '#4ade80' : (confPct >= 50 ? '#fbbf24' : '#94a3b8');
 
       let evidenceHTML = '';
-      (res.evidence || []).forEach(ev => {
+      (Array.isArray(res?.evidence) ? res.evidence : []).forEach(ev => {
         evidenceHTML += `
           <div class="lv-ai-ev-item">
             <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>
@@ -602,12 +640,14 @@
         });
       }
     } catch (err) {
+      if (seq !== vehicleIntelSeq) return;
       box.innerHTML = `<div style="font-size:11px;color:#94a3b8;padding:6px;">Intelligence telemetry offline for this bus.</div>`;
     }
   }
 
   // ── Deep On-Demand AI Investigation ──
   async function triggerDeepInvestigation(reg) {
+    const seq = vehicleIntelSeq;
     const btn = document.getElementById('btn-ai-investigate');
     const resultBox = document.getElementById('lv-ai-deep-result');
     if (!btn || !resultBox) return;
@@ -621,6 +661,7 @@
         method: 'POST',
         headers: { 'Content-Type': 'application/json' }
       });
+      if (seq !== vehicleIntelSeq) return;
 
       btn.disabled = false;
       btn.innerHTML = '<span>⚡ Re-investigate with AI</span>';
@@ -629,7 +670,7 @@
         <div class="lv-ai-result">
           <div class="lv-ai-result-hdr">
             <span>AI Recommendation: <b>${escHtml((res.suggested_category || 'unclassified').toUpperCase())}</b></span>
-            <span>${Math.round((res.confidence_score || 0) * 100)}%</span>
+            <span>${clampPct(nonNeg(res?.confidence_score) * 100)}%</span>
           </div>
           <div class="lv-ai-result-body">
             ${escHtml(res.reason || 'Completed analysis based on GTFS telemetry and historical registration context.')}
@@ -647,6 +688,7 @@
         });
       }
     } catch (err) {
+      if (seq !== vehicleIntelSeq) return;
       btn.disabled = false;
       btn.innerHTML = '<span>⚡ Investigate with Namma AI</span>';
       resultBox.innerHTML = `<div style="font-size:11px;color:#f87171;padding:6px 0;">AI analysis error: ${escHtml(err.message)}</div>`;
