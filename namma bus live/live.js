@@ -90,8 +90,15 @@
     if (fl && fl.includes('G')) return 'regular';
     return 'unclassified';
   };
-  const lvOf = fl => fl.includes('e') ? 'astra' : fl.includes('a') ? (stOf(fl).includes('vayu') ? 'vayu' : 'vajra') : (ST[stOf(fl)] ? ST[stOf(fl)].lv : 'sarige');
+  const lvOf = fl => {
+    const s = String(fl ?? '');
+    return s.includes('e') ? 'astra' : s.includes('a') ? (stOf(s).includes('vayu') ? 'vayu' : 'vajra') : (ST[stOf(s)] ? ST[stOf(s)].lv : 'sarige');
+  };
   const lvCol = fl => ST[stOf(fl)] ? ST[stOf(fl)].col : '#6b7280';
+  const esc = typeof escHtml === 'function'
+    ? escHtml
+    : (typeof BUSMAP !== 'undefined' && BUSMAP.escHtml)
+      || (s => String(s ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch])));
   /* no trip in MTC's system (flag n): the bus is drawn as a ghost. Still transmitting (a fix in
      the last GHOST_FRESH s): where it is. Gone quiet: at its base, the terminus it most often
      starts its day from (live/homes.json, from the GPS archive), if known. */
@@ -1229,18 +1236,19 @@
      AC or not, has a ramp). A diesel non-AC bus has no badge at all. */
   const badge = (k, bg, title, cls = '') => `<span class="lv-ico${cls}" style="background:${bg}" title="${title}" aria-label="${title}">${ic(k, 12)}</span>`;
   const chips = fl => {
-    const lv = lvOf(fl);
-    return (fl.includes('e') ? badge('bolt', BUSART.L[lv] && BUSART.L[lv].ev ? BUSART.L[lv].key : '#2f7fd6', 'Electric') : '')
+    const s = String(fl ?? '');
+    const lv = lvOf(s);
+    return (s.includes('e') ? badge('bolt', BUSART.L[lv] && BUSART.L[lv].ev ? BUSART.L[lv].key : '#2f7fd6', 'Electric') : '')
       // AC: a blue snowflake on ice, so it never reads as the solid-blue wheelchair badge
-      + (fl.includes('a') ? badge('snow', '#e4f3ff', 'AC', ' ac') : '')
-      + (fl.includes('l') ? badge('access', '#1f5fd6', 'Low floor with a ramp — wheelchair accessible') : '')
-      + (fl.includes('g') ? `<span class="lv-chip" style="background:#5a6b7d" title="BMTC's tracking runs no trips on this route yet: its route, next stop and times come from the bus's GPS">Trip from GPS</span>` : '')
-      + (fl.includes('x') ? `<span class="lv-chip" style="background:#b8860b">Express</span>` : '')
-      + (fl.includes('d') ? `<span class="lv-chip" style="background:#b03a3a">Deluxe</span>` : '')
-      + (fl.includes('s') ? `<span class="lv-chip" style="background:#7d8c5c">Small bus</span>` : '')
-      + (fl.includes('w') ? `<span class="lv-chip" style="background:#c2185b">Ladies only</span>` : '')
-      + (fl.includes('p') ? `<span class="lv-chip" style="background:#8a8a8e">In depot · not in service</span>`
-        : fl.includes('u') ? `<span class="lv-chip" style="background:#8a8a8e">Waiting for next trip</span>` : '');
+      + (s.includes('a') ? badge('snow', '#e4f3ff', 'AC', ' ac') : '')
+      + (s.includes('l') ? badge('access', '#1f5fd6', 'Low floor with a ramp — wheelchair accessible') : '')
+      + (s.includes('g') ? `<span class="lv-chip" style="background:#5a6b7d" title="BMTC's tracking runs no trips on this route yet: its route, next stop and times come from the bus's GPS">Trip from GPS</span>` : '')
+      + (s.includes('x') ? `<span class="lv-chip" style="background:#b8860b">Express</span>` : '')
+      + (s.includes('d') ? `<span class="lv-chip" style="background:#b03a3a">Deluxe</span>` : '')
+      + (s.includes('s') ? `<span class="lv-chip" style="background:#7d8c5c">Small bus</span>` : '')
+      + (s.includes('w') ? `<span class="lv-chip" style="background:#c2185b">Ladies only</span>` : '')
+      + (s.includes('p') ? `<span class="lv-chip" style="background:#8a8a8e">In depot · not in service</span>`
+        : s.includes('u') ? `<span class="lv-chip" style="background:#8a8a8e">Waiting for next trip</span>` : '');
   };
   const ago = s => s < 90 ? `${Math.max(0, Math.round(s))} s` : `${Math.round(s / 60)} min`;
 
@@ -1384,8 +1392,9 @@
     };
     const cat = clf.category;
     const isUnclassified = clf.catId === 'unclassified';
-    const catBadge = `<span class="cat-pill" style="background:${cat.col}22;color:${cat.col};border:1px solid ${cat.col}66;">${cat.name}</span>`;
-    const confBadge = `<span class="conf-pill conf-${(clf.confidence || 'unknown').toLowerCase()}">${clf.confidence || 'UNKNOWN'} CONFIDENCE</span>`;
+    const catBadge = `<span class="cat-pill" style="background:${cat.col}22;color:${cat.col};border:1px solid ${cat.col}66;">${esc(cat.name)}</span>`;
+    const confStr = String(clf.confidence || 'UNKNOWN');
+    const confBadge = `<span class="conf-pill conf-${esc(confStr.toLowerCase())}">${esc(confStr)} CONFIDENCE</span>`;
 
     // Phase 4A Route Association, Speed, Delay & Movement Metadata
     const speedKmh = tr.v[12];
@@ -1440,8 +1449,8 @@
       else tagSn = cat.name;
     }
 
-    $('card-title').innerHTML = `${tagHTML(tagSn, f && f.properties.category)}<span class="ttl"><span>${fl.includes('n') ? 'Not on a trip' : '→ ' + resolvedDest}</span></span>`;
-    $('card-sub').innerHTML = `<div class="lv-card-meta"><span class="lv-busline">${chips(fl)}Bus <b>${reg}</b> &middot; ${badgeHTML} ${movementBadge} ${delayBadge}</span><div class="lv-catline">${catBadge} ${confBadge} ${assocBadge}</div></div><span class="lv-mnext" id="lv-mnext"></span>`;
+    $('card-title').innerHTML = `${tagHTML(tagSn, f && f.properties.category)}<span class="ttl"><span>${fl.includes('n') ? 'Not on a trip' : '→ ' + esc(resolvedDest)}</span></span>`;
+    $('card-sub').innerHTML = `<div class="lv-card-meta"><span class="lv-busline">${chips(fl)}Bus <b>${esc(reg)}</b> &middot; ${badgeHTML} ${movementBadge} ${delayBadge}</span><div class="lv-catline">${catBadge} ${confBadge} ${assocBadge}</div></div><span class="lv-mnext" id="lv-mnext"></span>`;
     
     let bar = $('lv-busbar');
     if (!bar || first) {
@@ -1469,7 +1478,7 @@
     if (!bar._hero || bar._k !== reg + clf.catId + clf.modelId + board.no + board.dest) {
       bar._k = reg + clf.catId + clf.modelId + board.no + board.dest;
       const unclassifiedBanner = isUnclassified
-        ? `<div class="lv-unclassified-banner"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg><span><b>Unclassified Vehicle</b>: Operating without matched GTFS schedule.${home && home[2] ? ` Base depot: <b>${home[2]}</b>.` : ' Showing representative 3D geometry.'}</span></div>`
+        ? `<div class="lv-unclassified-banner"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg><span><b>Unclassified Vehicle</b>: Operating without matched GTFS schedule.${home && home[2] ? ` Base depot: <b>${esc(home[2])}</b>.` : ' Showing representative 3D geometry.'}</span></div>`
         : '';
       bar.innerHTML = `<div class="lv-hero" id="lv-hero"></div>${unclassifiedBanner}<div id="lv-busfacts"></div>`;
       bar._hero = true;
@@ -1477,16 +1486,16 @@
     }
     const shade = shadeOf(tr);
     const nextStopHeroHTML = ns
-      ? `<div class="lv-hero-next" style="display:flex;align-items:center;gap:8px;padding:8px 12px;background:#f3f4f6;border-radius:8px;margin-bottom:8px;font-size:13px;font-weight:600;color:var(--ink);"><span>Next stop <b>${ns[1]}</b> &middot; <span style="color:#16a34a">${inMin(nx[1])}</span> &middot; ${hhmm(nx[1])}</span></div>`
+      ? `<div class="lv-hero-next" style="display:flex;align-items:center;gap:8px;padding:8px 12px;background:#f3f4f6;border-radius:8px;margin-bottom:8px;font-size:13px;font-weight:600;color:var(--ink);"><span>Next stop <b>${esc(ns[1])}</b> &middot; <span style="color:#16a34a">${inMin(nx[1])}</span> &middot; ${hhmm(nx[1])}</span></div>`
       : nearestStop
-      ? `<div class="lv-hero-next" style="display:flex;align-items:center;gap:8px;padding:8px 12px;background:#f3f4f6;border-radius:8px;margin-bottom:8px;font-size:13px;font-weight:600;color:var(--ink);"><span>Near <b>${nearestStop}</b></span></div>`
+      ? `<div class="lv-hero-next" style="display:flex;align-items:center;gap:8px;padding:8px 12px;background:#f3f4f6;border-radius:8px;margin-bottom:8px;font-size:13px;font-weight:600;color:var(--ink);"><span>Near <b>${esc(nearestStop)}</b></span></div>`
       : '';
-    const posHTML = `<div class="lv-pos">📍 <b>${tr.v[2].toFixed(4)}° N, ${tr.v[3].toFixed(4)}° E</b>${nearestStop ? ` · near <b>${nearestStop}</b>` : ''}</div>`;
+    const posHTML = `<div class="lv-pos">📍 <b>${tr.v[2].toFixed(4)}° N, ${tr.v[3].toFixed(4)}° E</b>${nearestStop ? ` · near <b>${esc(nearestStop)}</b>` : ''}</div>`;
     const nextStopHTML = ns
-      ? `<dl class="bm-facts"><dt>${wait ? 'Starts from' : 'Next stop'}</dt><dd>${ns[1]} · ${inMin(nx[1])} · ${hhmm(nx[1])}</dd></dl>`
+      ? `<dl class="bm-facts"><dt>${wait ? 'Starts from' : 'Next stop'}</dt><dd>${esc(ns[1])} · ${inMin(nx[1])} · ${hhmm(nx[1])}</dd></dl>`
       : fl.includes('p')
       ? `<dl class="bm-facts"><dt>Next stop</dt><dd>In depot or at terminus for over 5 minutes</dd></dl>`
-      : `<dl class="bm-facts"><dt>Next stop</dt><dd>${nearestStop ? `Approaching <b>${nearestStop}</b>` : 'In transit'} <small style="color:var(--muted)">(ETA unavailable: no real-time trip update from BMTC)</small></dd></dl>`;
+      : `<dl class="bm-facts"><dt>Next stop</dt><dd>${nearestStop ? `Approaching <b>${esc(nearestStop)}</b>` : 'In transit'} <small style="color:var(--muted)">(ETA unavailable: no real-time trip update from BMTC)</small></dd></dl>`;
 
     const punctualityText = delaySec == null ? 'Unavailable' : (delaySec > 60 ? '+' + Math.round(delaySec / 60) + ' min late' : (delaySec < -60 ? Math.round(Math.abs(delaySec) / 60) + ' min early' : 'On time'));
     const movementText = movementStatus === 'moving' ? (speedKmh ? `Moving (${Math.round(speedKmh)} km/h)` : 'Moving') : (movementStatus === 'stopped' ? 'Stopped' : 'In Transit');
@@ -1498,10 +1507,10 @@
           ${assocBadge}
         </div>
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;">
-          <div><span style="color:var(--muted)">Route:</span> <b>${tagSn}</b></div>
-          <div><span style="color:var(--muted)">Movement:</span> <b>${movementText}</b></div>
-          <div><span style="color:var(--muted)">Punctuality:</span> <b>${punctualityText}</b></div>
-          <div><span style="color:var(--muted)">Terminus:</span> <b>${resolvedDest}</b></div>
+          <div><span style="color:var(--muted)">Route:</span> <b>${esc(tagSn)}</b></div>
+          <div><span style="color:var(--muted)">Movement:</span> <b>${esc(movementText)}</b></div>
+          <div><span style="color:var(--muted)">Punctuality:</span> <b>${esc(punctualityText)}</b></div>
+          <div><span style="color:var(--muted)">Terminus:</span> <b>${esc(resolvedDest)}</b></div>
         </div>
       </div>
     `;
@@ -1591,7 +1600,7 @@
       CURRENT_VIEWER = BUS3D_LIB.mountViewer(el, model, board);
       return;
     }
-    el.innerHTML = `<img alt="${name} bus" src="${poster}">`;
+    el.innerHTML = `<img alt="${esc(name)} bus" src="${esc(poster)}">`;
   }
 
   /* Spoken stops while following a bus: when it leaves a stop, "next stop" in Kannada and then in
@@ -1702,12 +1711,12 @@
     let listHTML = '';
     if (bs.length > 0) {
       listHTML = `<div class="lv-onr">${bs.slice(0, 40).map(([reg, tr]) => {
-        const fl = tr.v[6], clf_ = (typeof BMTC_VEHICLES !== 'undefined') ? BMTC_VEHICLES.classifyRow(tr.v) : { category: { name: 'BMTC', col: '#888' } }, L_ = { name: clf_.category.name, key: clf_.category.col }, f = codeFeat(tr.v[1]), st = stopsOf(tr.v[1]) || [];
+        const fl = String(tr.v[6] ?? ''), clf_ = (typeof BMTC_VEHICLES !== 'undefined') ? BMTC_VEHICLES.classifyRow(tr.v) : { category: { name: 'BMTC', col: '#888' } }, L_ = { name: clf_.category.name, key: clf_.category.col }, f = codeFeat(tr.v[1]), st = stopsOf(tr.v[1]) || [];
         const dest = f ? f.properties.destinatio : st.length ? st[st.length - 1][1] : '';
         const age = t - tr.v[5];
         const fresh = isLive(tr.v[5]);
-        return `<button class="lv-onb${fresh ? '' : ' stale'}" data-bus="${reg}" title="${L_.name || ''}${dest ? ' · to ' + dest : ''}"><i style="background:${L_.key || '#888'}">${ic('bus', 11)}</i>`
-          + `<span><b>${reg}</b><small>${fl.includes('n') ? 'no trip assigned' : fl.includes('p') ? 'in depot' : fl.includes('u') ? 'waiting for next trip' : '→ ' + cut(dest)} · <b class="${fresh ? 't-live' : 't-stale'}">${ago(age)}</b></small></span></button>`;
+        return `<button class="lv-onb${fresh ? '' : ' stale'}" data-bus="${esc(reg)}" title="${esc(L_.name || '')}${dest ? ' · to ' + esc(dest) : ''}"><i style="background:${L_.key || '#888'}">${ic('bus', 11)}</i>`
+          + `<span><b>${esc(reg)}</b><small>${fl.includes('n') ? 'no trip assigned' : fl.includes('p') ? 'in depot' : fl.includes('u') ? 'waiting for next trip' : '→ ' + esc(cut(dest))} · <b class="${fresh ? 't-live' : 't-stale'}">${ago(age)}</b></small></span></button>`;
       }).join('')}</div>`;
     } else if (skip && allOnRoute.some(([r]) => r === skip)) {
       listHTML = `<div class="lv-note">This is the only bus currently tracking on this route.</div>`;
@@ -1733,19 +1742,19 @@
     const card = $('card'), el = $('lv-mnext');
     const tr = cardBus && TRACK.get(cardBus);
     if (!card || !el || !tr) { if (card) card.classList.remove('lv-hasnext'); return; }
-    const t = now(), fl = tr.v[6], code = tr.v[1], st = stopsOf(code) || [];
+    const t = now(), fl = String(tr.v[6] ?? ''), code = tr.v[1], st = stopsOf(code) || [];
     const nx = (tr.v[7] || []).find(([, et]) => et > t - 20), ns = nx && st[nx[0]];
     let txt = '', cls = '';
     if (ns && !fl.includes('p') && !fl.includes('n')) {
       const p = posOf(tr, t, [0, 0, 0]), cx = K * Math.cos(p[1] * Math.PI / 180);
       const dist = s_ => Math.hypot((s_[3] - p[0]) * cx, (s_[2] - p[1]) * K);
       const prev = nx[0] > 0 && st[nx[0] - 1], d = dist(ns), sec = nx[1] - t;
-      if (fl.includes('u')) { txt = `Starts from <b>${ns[1]}</b> · ${hhmm(nx[1])}`; cls = 'wait'; }
-      else if (d < 45) { txt = `At <b>${ns[1]}</b>`; cls = 'at'; }
-      else if (prev && dist(prev) < 45 && sec > 60) { txt = `At <b>${prev[1]}</b>`; cls = 'at'; }
+      if (fl.includes('u')) { txt = `Starts from <b>${esc(ns[1])}</b> · ${hhmm(nx[1])}`; cls = 'wait'; }
+      else if (d < 45) { txt = `At <b>${esc(ns[1])}</b>`; cls = 'at'; }
+      else if (prev && dist(prev) < 45 && sec > 60) { txt = `At <b>${esc(prev[1])}</b>`; cls = 'at'; }
       else {
         cls = d < 250 || sec < 60 ? 'near' : d < 1000 || sec < 240 ? 'appr' : '';
-        txt = `Next <b>${ns[1]}</b> · ${cls === 'near' ? 'arriving' : inMin(nx[1])}`;
+        txt = `Next <b>${esc(ns[1])}</b> · ${cls === 'near' ? 'arriving' : inMin(nx[1])}`;
       }
     }
     card.classList.toggle('lv-hasnext', !!txt);
@@ -1838,8 +1847,8 @@
     arr.splice(0, arr.length, ...arr.filter(a => passes(a.fl)));
     const rows = arr.slice(0, 12).map(a => {
       const f = codeFeat(a.code), dest = f ? f.properties.destinatio : '';
-      return `<div class="lv-row" data-reg="${a.reg}" style="cursor:pointer">${tagHTML(a.sn || snOf(a.code), f && f.properties.category)}`
-        + `<span class="meta">→ <b>${dest || ''}</b><br>${chips(a.fl)}${a.reg}${(c => c ? ` <span title="${CROWD_NAMES[c.level]} (estimated)" style="color:${CROWD_COL[c.level]}">${PEOPLE}</span>` : '')(crowdOf(a.code, new Date(a.et * 1000 + 19800000).getUTCHours()))}</span>`
+      return `<div class="lv-row" data-reg="${esc(a.reg)}" style="cursor:pointer">${tagHTML(a.sn || snOf(a.code), f && f.properties.category)}`
+        + `<span class="meta">→ <b>${esc(dest || '')}</b><br>${chips(a.fl)}${esc(a.reg)}${(c => c ? ` <span title="${CROWD_NAMES[c.level]} (estimated)" style="color:${CROWD_COL[c.level]}">${PEOPLE}</span>` : '')(crowdOf(a.code, new Date(a.et * 1000 + 19800000).getUTCHours()))}</span>`
         + `<span class="when">${inMin(a.et)}<small>${hhmm(a.et)}</small></span></div>`;
     }).join('');
     box.innerHTML = `<div class="seclbl">Live arrivals · next 90 min</div>`
@@ -1862,7 +1871,7 @@
     if (opts.fly) map.flyTo({ center: cardStop, zoom: Math.max(map.getZoom(), 16), duration: 1100, essential: true });
     const head = document.createElement('div');
     head.className = 'lv-stophead';
-    head.innerHTML = (opts.fromBus ? `<button class="lv-backbtn" id="lv-back">${ic('back', 14)}Bus ${opts.fromBus}</button>` : '<span></span>')
+    head.innerHTML = (opts.fromBus ? `<button class="lv-backbtn" id="lv-back">${ic('back', 14)}Bus ${esc(opts.fromBus)}</button>` : '<span></span>')
       + (REPORTS ? `<button class="lv-report" id="lv-report-stop" style="margin:0">${ic('flag', 14)}Report</button>` : '');
     const box = document.createElement('div'); box.id = 'lv-arrivals'; box.style.marginBottom = '12px';
     const saidBox = document.createElement('div'); saidBox.id = 'lv-said';
@@ -1942,7 +1951,7 @@
     const frame = (title, body, back) => {
       sheet.innerHTML = `<div class="lv-sheetbox" role="dialog" aria-label="Report">`
         + `<div class="lv-sheethead">${back ? `<button class="lv-x" data-back>${ic('back', 18)}</button>` : '<span></span>'}<b>${title}</b><button class="lv-x" data-close>✕</button></div>`
-        + `<div class="lv-sub">${ctx.sn ? `${tagHTML(ctx.sn)} ` : ''}${ctx.reg ? `Bus <b>${ctx.reg}</b>` : ''}${ctx.stop_name ? ` · ${ctx.stop_name}` : ''}</div>${body}</div>`;
+        + `<div class="lv-sub">${ctx.sn ? `${tagHTML(ctx.sn)} ` : ''}${ctx.reg ? `Bus <b>${esc(ctx.reg)}</b>` : ''}${ctx.stop_name ? ` · ${esc(ctx.stop_name)}` : ''}</div>${body}</div>`;
       sheet.querySelector('[data-close]').onclick = () => sheet.classList.remove('open');
       if (back) sheet.querySelector('[data-back]').onclick = back;
       sheet.classList.add('open');
@@ -1976,7 +1985,7 @@
     };
     const pick = () => {
       const buses = pickBus();
-      frame('Which bus?', `<div class="lv-tiles">${buses.map(([et, reg, tr]) => `<button class="lv-tile" data-reg="${reg}">${tagHTML(busSn(tr))}<span>${reg} · ${inMin(et)}</span></button>`).join('')}`
+      frame('Which bus?', `<div class="lv-tiles">${buses.map(([et, reg, tr]) => `<button class="lv-tile" data-reg="${esc(reg)}">${tagHTML(busSn(tr))}<span>${esc(reg)} · ${inMin(et)}</span></button>`).join('')}`
         + `<button class="lv-tile" data-reg="">${ic('noshow', 26)}<span>A bus that isn't listed</span></button></div>`);
       sheet.querySelectorAll('[data-reg]').forEach(b => b.onclick = () => {
         const tr = TRACK.get(b.dataset.reg);
@@ -2062,7 +2071,7 @@
     const stopsGrp = [...box.querySelectorAll('.grp')].find(g => /Stops/.test(g.textContent));
     const html = '<div class="grp">Live buses</div>' + hits.map(r => {
       const tr = TRACK.get(r), f = codeFeat(tr.v[1]);
-      return `<div class="it" data-bus="${r}">${tagHTML(busSn(tr), f && f.properties.category)}<span>Bus <b>${r}</b><div class="sub">${chips(tr.v[6])}${f ? '→ ' + (f.properties.destinatio || '') : ''}</div></span></div>`;
+      return `<div class="it" data-bus="${esc(r)}">${tagHTML(busSn(tr), f && f.properties.category)}<span>Bus <b>${esc(r)}</b><div class="sub">${chips(tr.v[6])}${f ? '→ ' + esc(f.properties.destinatio || '') : ''}</div></span></div>`;
     }).join('');
     if (stopsGrp) stopsGrp.insertAdjacentHTML('beforebegin', html); else box.insertAdjacentHTML('beforeend', html);
     box.querySelectorAll('[data-bus]').forEach(el => el.addEventListener('click', () => {
