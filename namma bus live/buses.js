@@ -12,7 +12,11 @@ const BUSART = (() => {
     vayu:    { name: 'Vayu Vajra', roof: '#cfe6f6', body: '#4f9fdc', skirt: '#2a6fb0', glass: '#10171f', stripe: '#ffffff', bolt: null, mask: '#10171f', key: '#2f86d0', ev: 0, ac: 1, panel: 1 },
     astra:   { name: 'Astra electric', roof: '#e2f1f0', body: '#1bb3ae', skirt: '#0f8f8b', glass: '#141a1f', stripe: '#ffffff', bolt: '#ffffff', mask: '#16191d', key: '#12a4a0', ev: 1, ac: 0, panel: 1 },
   };
-  const of = fl => fl.includes('e') ? 'astra' : fl.includes('K') ? 'vayu' : fl.includes('a') ? 'vajra' : 'sarige';
+  const of = fl => {
+    const s = String(fl ?? '');
+    return s.includes('e') ? 'astra' : s.includes('K') ? 'vayu' : s.includes('a') ? 'vajra' : 'sarige';
+  };
+  const liveryOf = k => (typeof k === 'string' && Object.hasOwn(L, k) ? L[k] : L.sarige);
 
   function rr(g, x, y, w, h, r) {
     const [tl, tr, br, bl] = Array.isArray(r) ? r : [r, r, r, r];
@@ -126,9 +130,9 @@ const BUSART = (() => {
   }
   // a large side view for the bus card
   function portrait(k, flip) {
-    return canvas(100, 44, 6, g => side(g, L[k]), flip).toDataURL('image/png');
+    return canvas(100, 44, 6, g => side(g, liveryOf(k)), flip).toDataURL('image/png');
   }
-  const topView = k => canvas(20, 48, 6, g => top(g, L[k])).toDataURL('image/png');
+  const topView = k => canvas(20, 48, 6, g => top(g, liveryOf(k))).toDataURL('image/png');
 
   /* One texture for the WebGL bus layer: every livery top-down and side-on in
      both directions, a soft round glow (tinted per bus in the shader) and the
