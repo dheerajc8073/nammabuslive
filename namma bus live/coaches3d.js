@@ -262,17 +262,20 @@ const COACH3D = (() => {
     g.beginPath(); roof.forEach(([x, y], i) => i ? g.lineTo(x, y) : g.moveTo(x, y)); g.closePath(); g.stroke();
   }
 
+  const liveryKey = lv => (typeof lv === 'string' && Object.hasOwn(COACH.L, lv) ? lv : 'sarige');
   const texCache = new Map();
   function textures(lv) {
-    if (!texCache.has(lv)) {
-      const v = COACH.L[lv], seed = lv.length * 97 + lv.charCodeAt(0) * 13;
-      texCache.set(lv, { right: sideTex(v, false, seed), left: sideTex(v, true, seed + 7), front: frontTex(v), rear: rearTex(v) });
+    const key = liveryKey(lv);
+    if (!texCache.has(key)) {
+      const v = COACH.L[key], seed = key.length * 97 + key.charCodeAt(0) * 13;
+      texCache.set(key, { right: sideTex(v, false, seed), left: sideTex(v, true, seed + 7), front: frontTex(v), rear: rearTex(v) });
     }
-    return texCache.get(lv);
+    return texCache.get(key);
   }
   function sprite(lv, dir, scale) {
+    const key = liveryKey(lv);
     const c = document.createElement('canvas'); c.width = Math.round(CW * scale); c.height = Math.round(CH * scale);
-    bus(c.getContext('2d'), [scale, 0, 0], COACH.L[lv], textures(lv), dir * 22.5);
+    bus(c.getContext('2d'), [scale, 0, 0], COACH.L[key], textures(key), dir * 22.5);
     return c;
   }
 
@@ -295,10 +298,11 @@ const COACH3D = (() => {
   // a single coach for the bus card: three-quarter view of the door side
   const portraits = new Map();
   function portrait(lv, h = 247.5, scale = 2.4) {
-    const key = lv + ':' + h;
+    const lkey = liveryKey(lv);
+    const key = lkey + ':' + h;
     if (!portraits.has(key)) {
       const c = document.createElement('canvas'); c.width = CW * scale; c.height = CH * scale;
-      bus(c.getContext('2d'), [scale, 0, 0], COACH.L[lv], textures(lv), h);
+      bus(c.getContext('2d'), [scale, 0, 0], COACH.L[lkey], textures(lkey), h);
       portraits.set(key, c.toDataURL('image/png'));
     }
     return portraits.get(key);
@@ -317,13 +321,17 @@ const COACH3D = (() => {
     const build = () => { for (const lv of Object.keys(COACH.L)) for (let d = 0; d < 16; d++) add(map, `iso-${lv}-${d}`, lv, d); };
     map.on('styleimagemissing', e => {               // fallback for anything unexpected
       const m = /^iso-([a-z0-9_]+)-(\d+)$/.exec(e.id);
-      if (m && COACH.L[m[1]]) add(map, e.id, m[1], +m[2]);
+      if (m && Object.hasOwn(COACH.L, m[1])) add(map, e.id, m[1], +m[2]);
     });
     if (map.isStyleLoaded()) build(); else map.once('load', build);
     build();
   }
   // heading bucket for a compass bearing on a map rotated by mapBearing
-  const dirOf = (brg, mapBearing = 0) => Math.round(((((brg || 0) - mapBearing) % 360 + 360) % 360) / 22.5) % 16;
+  const dirOf = (brg, mapBearing = 0) => {
+    const b = Number.isFinite(brg) ? brg : 0;
+    const mb = Number.isFinite(mapBearing) ? mapBearing : 0;
+    return Math.round((((b - mb) % 360 + 360) % 360) / 22.5) % 16;
+  };
   // icon-offset that puts the wheels' ground point on the coordinate (icon-anchor: center)
   const OFFSET = [CW / 2 - AX, CH / 2 - AY];
   return { atlas, portrait, attach, dirOf, sprite, OFFSET, CELL: [CW, CH], ANCHOR: [AX, AY] };
