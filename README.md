@@ -152,3 +152,15 @@ For additional architectural details, see the [Architecture Documentation](docs/
 * **BMTC & BMRCL:** For operating the foundational bus and metro transit networks of Bengaluru.
 * **Reclaim City:** For maintaining open community transit proxies and GTFS-RT Protobuf streams.
 * **MapLibre & Three.js Communities:** For building outstanding open-source web mapping and 3D graphics libraries.
+
+---
+
+## 10. Local Testing
+
+Run the frontend unit and regression test suite (Node.js 20+):
+
+```bash
+npm test
+```
+
+Tests live in `tests/*.test.mjs` and run automatically in GitHub Actions via `.github/workflows/ci.yml`.
